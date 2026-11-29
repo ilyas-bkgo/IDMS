@@ -137,6 +137,10 @@ function clearSession(message = "") {
   for (const id of ["query", "upload", "login", "register", "department"]) el(id).reset();
   resetPasswordForm();
   el("password-settings").open = false;
+  el("revoke-sessions-dialog").close();
+  accountSessions = [];
+  el("active-sessions").replaceChildren();
+  el("revoke-other-sessions").disabled = true;
   el("answer").querySelector("p").textContent = "";
   el("account-name").textContent = "";
   for (const id of ["profile-name", "profile-email", "profile-role", "profile-departments"]) el(id).textContent = "";
@@ -215,8 +219,13 @@ function showView(id, fromPointer = false) {
   heading.focus();
 }
 
-el("workspace-settings").addEventListener("click", event => {
+el("workspace-settings").addEventListener("click", async event => {
   showView("settings-view", event.detail > 0);
+  try {
+    await refreshAccountSessions();
+  } catch (error) {
+    report(error, "sessions-status");
+  }
 });
 
 function renderAccount() {
@@ -592,6 +601,54 @@ onSubmit("password-form", "password-status", async (_form, data) => {
   }
   resetPasswordForm();
   el("password-status").textContent = t("Password changed. Other sessions were signed out.");
+  try {
+    await refreshAccountSessions();
+  } catch (error) {
+    report(error, "sessions-status");
+  }
+});
+
+let accountSessions = [];
+let accountSessionsRequest = 0;
+
+function renderAccountSessions() {
+  const format = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  el("active-sessions").replaceChildren(...accountSessions.map(session => {
+    const row = node("li");
+    const created = format.format(new Date(session.created_at));
+    const expires = format.format(new Date(session.expires_at));
+    row.append(node("span", t("Signed in: {date}", { date: created })), node("small", t("Expires: {date}", { date: expires })));
+    if (session.is_current) row.append(node("span", t("This device"), "badge"));
+    return row;
+  }));
+  el("revoke-other-sessions").disabled = !accountSessions.some(session => !session.is_current);
+}
+
+async function refreshAccountSessions() {
+  const request = ++accountSessionsRequest;
+  el("revoke-other-sessions").disabled = true;
+  el("sessions-status").textContent = t("Loading sessions…");
+  const sessions = await api("/api/account/sessions");
+  if (request !== accountSessionsRequest) return;
+  accountSessions = sessions;
+  renderAccountSessions();
+  el("sessions-status").textContent = "";
+}
+
+el("revoke-other-sessions").addEventListener("click", () => {
+  el("revoke-sessions-status").textContent = "";
+  el("revoke-sessions-dialog").showModal();
+});
+el("cancel-revoke-sessions").addEventListener("click", () => el("revoke-sessions-dialog").close());
+
+onSubmit("revoke-sessions-form", "revoke-sessions-status", async () => {
+  await api("/api/account/sessions/revoke-others", { method: "POST" });
+  accountSessionsRequest++;
+  el("revoke-sessions-dialog").close();
+  accountSessions = accountSessions.filter(session => session.is_current);
+  renderAccountSessions();
+  el("security-heading").focus();
+  el("sessions-status").textContent = t("Other sessions were signed out.");
 });
 
 onSubmit("grant-access", "access-status", async () => {
@@ -812,7 +869,10 @@ el("language").addEventListener("change", event => {
   localStorage.setItem("idms-language", locale);
   applyTheme(theme.getAttribute("aria-checked") === "true");
   for (const button of passwordToggles) labelPasswordToggle(button);
-  if (user) renderAccount();
+  if (user) {
+    renderAccount();
+    renderAccountSessions();
+  }
 });
 
 async function refreshDossiers() {

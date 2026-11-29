@@ -1,4 +1,14 @@
 const french = {
+  "Security": "Sécurité",
+  "Active sessions": "Sessions actives",
+  "Signed in: {date}": "Connexion : {date}",
+  "Expires: {date}": "Expire le : {date}",
+  "This device": "Cet appareil",
+  "Sign out everywhere else": "Se déconnecter partout ailleurs",
+  "Other sessions will end. You will stay signed in here.": "Les autres sessions prendront fin. Vous resterez connecté ici.",
+  "Sign out other sessions": "Déconnecter les autres sessions",
+  "Loading sessions…": "Chargement des sessions…",
+  "Other sessions were signed out.": "Les autres sessions ont été déconnectées.",
   "Invalid password change request.": "Demande de changement de mot de passe invalide.",
   "Change password": "Changer le mot de passe",
   "Current password": "Mot de passe actuel",
@@ -174,6 +184,16 @@ const french = {
 };
 
 const arabic = {
+  "Security": "الأمان",
+  "Active sessions": "الجلسات النشطة",
+  "Signed in: {date}": "تسجيل الدخول: {date}",
+  "Expires: {date}": "تنتهي في: {date}",
+  "This device": "هذا الجهاز",
+  "Sign out everywhere else": "تسجيل الخروج من كل الأجهزة الأخرى",
+  "Other sessions will end. You will stay signed in here.": "ستنتهي الجلسات الأخرى وستبقى مسجل الدخول هنا.",
+  "Sign out other sessions": "إنهاء الجلسات الأخرى",
+  "Loading sessions…": "جارٍ تحميل الجلسات…",
+  "Other sessions were signed out.": "تم تسجيل الخروج من الجلسات الأخرى.",
   "Invalid password change request.": "طلب تغيير كلمة المرور غير صالح.",
   "Change password": "تغيير كلمة المرور",
   "Current password": "كلمة المرور الحالية",

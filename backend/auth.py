@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from functools import cache
 from hashlib import sha256
 from secrets import token_urlsafe
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -45,6 +46,13 @@ class CurrentUser(BaseModel):
 
 class AccountProfile(CurrentUser):
     departments: list[str]
+
+
+class ActiveSession(BaseModel):
+    id: UUID
+    created_at: datetime
+    expires_at: datetime
+    is_current: bool
 
 
 def normalize_email(email: str) -> str:
@@ -174,6 +182,48 @@ def me(response: Response, user: CurrentUser = Depends(require_user)) -> Account
     return AccountProfile(**user.model_dump(), departments=departments)
 
 
+@router.get("/account/sessions")
+def active_sessions(request: Request, response: Response, user: CurrentUser = Depends(require_user)) -> list[ActiveSession]:
+    current_hash = token_hash(request.cookies[SESSION_COOKIE])
+    response.headers["Cache-Control"] = "no-store"
+    with database() as db:
+        sessions = db.scalars(
+            select(Session).where(Session.user_id == user.id, Session.expires_at > func.now())
+            .order_by(Session.created_at.desc(), Session.id.desc())
+        )
+        # A namespaced ID stays stable for display without returning the database ID or token hash.
+        return [
+            ActiveSession(id=uuid5(NAMESPACE_URL, f"idms-session:{session.token_hash}"),
+                          created_at=session.created_at, expires_at=session.expires_at,
+                          is_current=session.token_hash == current_hash)
+            for session in sessions
+        ]
+
+
+def lock_current_session(db, user_id, session_hash):
+    return db.scalar(select(Session.id).where(
+        Session.user_id == user_id, Session.token_hash == session_hash, Session.expires_at > func.now(),
+    ).with_for_update())
+
+
+@router.post("/account/sessions/revoke-others", status_code=204)
+def revoke_other_sessions(request: Request, user: CurrentUser = Depends(require_user)) -> Response:
+    session_hash = token_hash(request.cookies[SESSION_COOKIE])
+    with database() as db:
+        # Serialize revocations with password changes before checking that this session still exists.
+        account_id = db.scalar(select(User.id).where(User.id == user.id, User.is_active).with_for_update())
+        session_id = lock_current_session(db, user.id, session_hash) if account_id is not None else None
+        if session_id is None:
+            raise HTTPException(401, "Sign in required.")
+        revoke_sessions_except(db, user.id, session_id)
+        audit.record(db, "sessions_revoked", user_id=user.id)
+    return Response(status_code=204)
+
+
+def revoke_sessions_except(db, user_id, session_id):
+    db.execute(delete(Session).where(Session.user_id == user_id, Session.id != session_id))
+
+
 @router.post("/account/password", status_code=204)
 def change_password(change: PasswordChange, request: Request, user: CurrentUser = Depends(require_user)) -> Response:
     current = change.current_password.get_secret_value()
@@ -183,9 +233,7 @@ def change_password(change: PasswordChange, request: Request, user: CurrentUser 
         # Use the same email bucket as login and serialize password changes for this user.
         (bucket,), now = login_throttle.lock_buckets(db, user.email, None)
         account = db.scalar(select(User).where(User.id == user.id, User.is_active).with_for_update())
-        session_id = db.scalar(select(Session.id).where(
-            Session.user_id == user.id, Session.token_hash == session_hash, Session.expires_at > func.now(),
-        ).with_for_update())
+        session_id = lock_current_session(db, user.id, session_hash)
         if account is None or session_id is None:
             raise HTTPException(401, "Sign in required.")
 
@@ -198,7 +246,7 @@ def change_password(change: PasswordChange, request: Request, user: CurrentUser 
             if new == current:
                 raise HTTPException(422, "New password must differ from your current password.")
             account.password_hash = hash_password(new)
-            db.execute(delete(Session).where(Session.user_id == user.id, Session.id != session_id))
+            revoke_sessions_except(db, user.id, session_id)
             audit.record(db, "password_changed", user_id=user.id)
         elif bucket.failures < login_throttle.FAILURE_LIMIT:
             login_throttle.record_failure([bucket], now)
