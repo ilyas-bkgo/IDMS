@@ -210,7 +210,9 @@ el("assistant-drawer").addEventListener("keydown", event => {
 
 function showView(id, fromPointer = false) {
   if (id === "ask-view") closeAssistant();
-  el("open-assistant").hidden = id === "ask-view";
+  const actions = el(id).querySelector(".heading-actions");
+  if (actions) actions.prepend(el("open-assistant"));
+  el("open-assistant").hidden = !actions;
   el("library-view").hidden = id !== "library-view";
   el("ask-view").hidden = id !== "ask-view";
   el("dossiers-view").hidden = id !== "dossiers-view";
