@@ -1,19 +1,17 @@
-"""Run the actual IDMS handlers against two PDFs in a temporary library."""
+"""Run the IDMS HTTP API against two PDFs in a temporary library."""
 
 import argparse
 import json
 import os
 import re
 import sys
-from functools import partial
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from unittest.mock import patch
-from uuid import UUID
 
-from fastapi import UploadFile
+from fastapi.testclient import TestClient
 
 # Use the same backend imports that Uvicorn resolves with --app-dir backend.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -56,70 +54,73 @@ def check(label, call, expected_pages=(), terms=(), no_answer=False, expected_co
 
 
 def run(pdf_dir, scan, quick):
-    from sqlalchemy import select
-
-    from auth import CurrentUser
-    from main import Query, ask as ask_handler, search as search_handler, upload as upload_handler
+    from main import app
     from manage import create_admin
-    from models import User
-    from storage import database, initialize
 
-    initialize()
-    # The runner still invokes handlers directly. Supply an explicit admin
-    # in its temporary database until the evaluation moves to HTTP login.
-    create_admin("evaluation@example.invalid", "Evaluation", token_urlsafe(32))
-    with database() as db:
-        account = db.execute(select(User.id, User.email, User.name, User.role)).mappings().one()
-        admin = CurrentUser.model_validate(account)
-    ask = partial(ask_handler, user=admin)
-    search = partial(search_handler, user=admin)
-    upload = partial(upload_handler, user=admin)
+    email = "evaluation@example.invalid"
+    password = token_urlsafe(32)
+    create_admin(email, "Evaluation", password)
+    # Use the admin's real session cookie so every case goes through the same
+    # authentication and authorization checks as requests from a browser.
+    with TestClient(app) as client:
+        client.post("/api/login", json={"email": email, "password": password}).raise_for_status()
+        return run_cases(client, pdf_dir, scan, quick)
+
+
+def run_cases(client, pdf_dir, scan, quick):
     sql = "TP_SQL_Jointures_Transactions.pdf"
     merise = "ex_analyse_mersie.pdf"
 
     def index(path):
         with path.open("rb") as file:
-            result = upload(UploadFile(file, filename=path.name))
+            result = client.post(
+                "/api/documents", files={"file": (path.name, file, "application/pdf")},
+            ).raise_for_status().json()
         print(json.dumps({"indexed": path.name, "ocr_pages": result["ocr_pages"],
                           "passages": result["passage_count"]}, ensure_ascii=False), flush=True)
-        return UUID(result["id"]), result["ocr_pages"]
+        return result["id"], result["ocr_pages"]
+
+    def query(endpoint, question, document_id=None):
+        return client.post(
+            f"/api/{endpoint}", json={"question": question, "document_id": document_id},
+        ).raise_for_status().json()
 
     sql_id, _ = index(pdf_dir / sql)
     index(pdf_dir / merise)
     outcomes = [
-        check("semantic_search", lambda: search(Query(
-            question="What is the name of the women's group that makes argan oil?",
-        )), [(merise, 1)], source_terms=("Tifawin", "argan")),
-        check("worksheet_count", lambda: ask(Query(
-            question="how many questions are in this pdf?", document_id=sql_id,
-        )), [(sql, 2), (sql, 3)], expected_count=12),
-        check("library_overview", lambda: ask(Query(
-            question="how many documents are in the system now what they are about and how many questions they have",
-        )), [(sql, 2), (sql, 3), (merise, 1), (merise, 2), (merise, 3)],
+        check("semantic_search", lambda: query("search",
+            "What is the name of the women's group that makes argan oil?",
+        ), [(merise, 1)], source_terms=("Tifawin", "argan")),
+        check("worksheet_count", lambda: query("ask",
+            "how many questions are in this pdf?", document_id=sql_id,
+        ), [(sql, 2), (sql, 3)], expected_count=12),
+        check("library_overview", lambda: query("ask",
+            "how many documents are in the system now what they are about and how many questions they have",
+        ), [(sql, 2), (sql, 3), (merise, 1), (merise, 2), (merise, 3)],
             ["2 indexed documents", "INNER JOIN", "polyclinique", "16 numbered tasks"], expected_count=12),
     ]
     if scan:
         scan_id, pages = index(scan)
         if pages != [1]:
             raise RuntimeError(f"Expected OCR on image-only page 1, found {pages}.")
-        outcomes.append(check("ocr_search", lambda: search(Query(
-            question="Quelle coopérative fabrique de l’huile d’argan ?", document_id=scan_id,
-        )), [(scan.name, 1)], source_terms=("Tifawin", "argan")))
+        outcomes.append(check("ocr_search", lambda: query("search",
+            "Quelle coopérative fabrique de l’huile d’argan ?", document_id=scan_id,
+        ), [(scan.name, 1)], source_terms=("Tifawin", "argan")))
     if not quick:
         outcomes.extend([
-            check("direct_lookup", lambda: ask(Query(
-                question="What tool should students open to do the SQL exercise?",
-            )), [(sql, 1)], ["SSMS"]),
-            check("cross_page", lambda: ask(Query(
-                question="Which join can show books with no loans, and which command undoes an uncommitted transaction?",
+            check("direct_lookup", lambda: query("ask",
+                "What tool should students open to do the SQL exercise?",
+            ), [(sql, 1)], ["SSMS"]),
+            check("cross_page", lambda: query("ask",
+                "Which join can show books with no loans, and which command undoes an uncommitted transaction?",
                 document_id=sql_id,
-            )), [(sql, 2), (sql, 3)], ["LEFT JOIN", "ROLLBACK"]),
-            check("summary_and_count", lambda: ask(Query(
-                question="what is this pdf about and how many questions are in it ?", document_id=sql_id,
-            )), [(sql, 2), (sql, 3)], ["join", "transaction"], expected_count=12),
-            check("unsupported", lambda: ask(Query(
-                question="Quelle est la masse de Neptune ?",
-            )), no_answer=True),
+            ), [(sql, 2), (sql, 3)], ["LEFT JOIN", "ROLLBACK"]),
+            check("summary_and_count", lambda: query("ask",
+                "what is this pdf about and how many questions are in it ?", document_id=sql_id,
+            ), [(sql, 2), (sql, 3)], ["join", "transaction"], expected_count=12),
+            check("unsupported", lambda: query("ask",
+                "Quelle est la masse de Neptune ?",
+            ), no_answer=True),
         ])
     return all(outcomes)
 

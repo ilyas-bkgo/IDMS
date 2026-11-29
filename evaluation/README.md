@@ -1,8 +1,9 @@
 # PFE evaluation baseline
 
-Run the evaluation with your two original PDFs and, optionally, a one-page scan of the first Merise page. With the local PostgreSQL service running and `IDMS_DB_PASSWORD` set, the runner creates and migrates a uniquely named test database and uses a temporary PDF directory. It drops the database on completion or error. It uses the same Python handlers as the API and leaves your regular library intact.
+Run the evaluation with your two original PDFs and, optionally, a one-page scan of the first Merise page. With the local PostgreSQL service running and `IDMS_DB_PASSWORD` set, the runner creates and migrates a uniquely named test database and uses a temporary PDF directory. It creates a temporary admin, signs in through `POST /api/login`, and uses that session cookie for uploads, search, and Q&A. The HTTP client runs the app in-process, so Uvicorn can stay stopped. The runner drops the test database on completion or error and leaves your regular library intact.
 
 ```bash
+backend/.venv/bin/python -m pip install -r evaluation/requirements-test.txt
 backend/.venv/bin/python evaluation/run.py --quick
 backend/.venv/bin/python evaluation/run.py
 backend/.venv/bin/python evaluation/run.py --quick --scan /path/to/merise-scan.pdf
@@ -23,6 +24,8 @@ Keep Ollama running. The quick run embeds text and executes the deterministic wo
 | Unsupported question | No answer and no citations for the mass of Neptune | The app abstains even when it retrieves weak matches. |
 
 The runner emits JSON lines with timing, answer text, and source passages. A nonzero exit means a check failed or the app could not complete a case. The answer checks use keywords and a count pattern, so review the cited passages manually before marking an answer as supported. Save the exact query, expected pages, observed pages, answer verdict, and elapsed time when you compare future versions.
+
+The full run still checks for SSMS in `direct_lookup`. This known failure causes a nonzero exit because the first passage that mentions SSMS ranks fourth and only three passages reach Qwen.
 
 ### Access-control tests
 
