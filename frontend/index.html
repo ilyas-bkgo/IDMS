@@ -1,30 +1,34 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IDMS · Document Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=5">
-  <script src="/static/app.js?v=5" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=21">
+  <script src="/static/i18n.js?v=20" defer></script>
+  <script src="/static/app.js?v=20" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="shell bar">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">ID</span> Document Library</div>
-      <div class="header-actions">
-      <label class="theme-control" for="theme">Appearance
-        <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select>
-      </label>
-      <div id="account" class="account" hidden>
-        <span id="account-name"></span>
-        <button id="logout" class="secondary" type="button">Sign out</button>
+      <div class="brand"><span class="brand-mark" data-icon="scales" aria-hidden="true"></span><span>IDMS</span></div>
+      <div id="login-appearance" class="header-actions">
+        <div id="language-setting" class="language-setting">
+          <label for="language">Language</label>
+          <select id="language">
+            <option value="fr" lang="fr">Français</option><option value="en" lang="en">English</option>
+            <option value="ar" lang="ar">العربية</option>
+          </select>
+        </div>
+        <button id="theme" class="theme-switch" type="button" role="switch" aria-label="Dark mode" aria-checked="false">
+          <span>Dark mode</span><span class="switch-track" aria-hidden="true"></span>
+        </button>
       </div>
-    </div>
     </div>
   </header>
 
   <main class="shell">
-    <p id="startup" role="status">Checking your session…</p>
+    <p id="startup" class="startup" role="status"><span class="spinner" aria-hidden="true"></span> Checking your session…</p>
     <section id="sign-in" class="panel sign-in" hidden>
       <div class="sign-in-form">
       <h1>Welcome back</h1>
@@ -49,23 +53,37 @@
 
     <div id="app" hidden>
       <aside class="sidebar">
+        <div class="brand sidebar-brand">
+          <span class="brand-mark" data-icon="scales" aria-hidden="true"></span>
+          <span><strong>IDMS</strong><small>Legal workspace</small></span>
+        </div>
+        <p class="sidebar-label">Workspace</p>
         <nav id="navigation" aria-label="Workspace">
-          <button data-view="library-view" aria-current="page">Library</button>
-          <button data-view="dossiers-view">Dossiers</button>
-          <button data-view="ask-view">Ask AI</button>
-          <button data-view="admin-view" id="admin-navigation" hidden>Administration</button>
+          <button data-view="library-view" data-icon="library" aria-current="page">Library</button>
+          <button data-view="dossiers-view" data-icon="folder">Dossiers</button>
+          <button data-view="ask-view" data-icon="spark">Ask AI</button>
+          <button data-view="admin-view" data-icon="users" id="admin-navigation" hidden>Administration</button>
         </nav>
+        <div class="sidebar-footer">
+          <button id="workspace-settings" class="settings-nav" type="button" data-icon="settings">Settings</button>
+          <div id="account" class="account" hidden>
+            <span id="account-avatar" class="avatar" aria-hidden="true"></span>
+            <span id="account-name"></span>
+            <button id="logout" class="secondary" type="button" data-icon="logout" aria-label="Sign out" title="Sign out"></button>
+          </div>
+        </div>
       </aside>
       <div class="workspace-main">
+      <div class="assistant-tools"><button id="open-assistant" type="button" class="secondary" data-icon="dock" aria-controls="assistant-drawer" aria-expanded="false">Open AI panel</button></div>
       <p id="app-status" class="status" role="status"></p>
       <section id="library-view">
         <div class="page-heading split-heading">
           <div><h1>Library</h1><p class="muted">Browse the documents you can access.</p></div>
-          <button id="open-upload" type="button" hidden>Upload PDF</button>
+          <button id="open-upload" data-icon="upload" type="button" hidden>Upload PDF</button>
         </div>
         <p id="upload-unavailable" class="status" hidden>Ask an admin to assign you to a department before uploading.</p>
         <p id="document-status" class="status" role="status"></p>
-        <div class="panel document-panel">
+        <div class="panel document-panel" id="library-panel">
           <div class="table-heading"><h2>Documents</h2><span id="document-count" class="badge"></span></div>
           <div class="table-scroll" tabindex="0" role="region" aria-label="Document table">
             <table>
@@ -73,19 +91,46 @@
               <tbody id="documents"></tbody>
             </table>
           </div>
+          <div class="skeleton-list" aria-hidden="true"><i></i><i></i><i></i></div>
           <p id="empty-library" class="muted" hidden>No documents are available to you.</p>
         </div>
 
+        <dialog id="access-panel" class="panel" aria-labelledby="access-title">
+          <div class="dialog-heading">
+            <h2 id="access-title">Manage access</h2>
+            <button id="close-access" class="secondary" type="button">Close</button>
+          </div>
+          <p id="access-document" class="muted"></p>
+          <p class="muted">Admins can always open this document. Named access is shown below.</p>
+          <ul id="access-users"></ul>
+          <p id="access-empty" class="muted" hidden>No named users.</p>
+          <form id="grant-access" hidden>
+            <label for="access-user">User to grant access</label>
+            <select id="access-user" required></select>
+            <button>Grant access</button>
+          </form>
+          <p id="access-status" class="status" role="status"></p>
+        </dialog>
       </section>
       <section id="dossiers-view" hidden>
         <div class="page-heading split-heading">
           <div><h1>Dossiers</h1><p class="muted">Organize documents and access by matter.</p></div>
-          <button id="open-dossier" type="button" hidden>Create dossier</button>
+          <button id="open-dossier" data-icon="plus" type="button" hidden>Create dossier</button>
         </div>
         <p id="dossier-status" class="status" role="status"></p>
         <div class="dossiers-grid">
-          <section class="panel"><h2>Matters</h2><p id="dossiers-empty" class="muted" hidden>No dossiers are available to you.</p><ul id="dossier-list"></ul></section>
-          <section id="dossier-detail" class="panel" hidden></section>
+          <section class="panel" id="dossier-list-panel">
+            <div class="matter-list-heading"><h2>Matters</h2><span id="dossier-count" class="badge" hidden></span></div>
+            <label class="matter-search" data-icon="search">
+              <span class="visually-hidden">Find a matter</span>
+              <input id="matter-search" type="search" placeholder="Find a matter">
+            </label>
+            <div class="skeleton-list" aria-hidden="true"><i></i><i></i><i></i></div>
+            <p id="dossiers-empty" class="muted" hidden>No dossiers are available to you.</p>
+            <ul id="dossier-list"></ul>
+            <p id="matters-no-match" class="muted" hidden>No matching matters.</p>
+          </section>
+          <section class="panel" id="dossier-detail" aria-labelledby="matter-title" hidden></section>
         </div>
       </section>
       <dialog id="create-dossier-panel" class="panel" aria-labelledby="create-dossier-title">
@@ -122,21 +167,45 @@
         </dialog>
       <section id="ask-view" hidden>
         <div class="page-heading"><h1>Ask AI</h1><p class="muted">Find passages or ask a question with page citations.</p></div>
-        <section class="panel workspace" aria-label="Search and Q&amp;A">
-            <form id="query">
-              <label for="scope">Search in</label>
-              <select id="scope"><option value="">All visible documents</option></select>
-              <label for="question">Question or search phrase</label>
-              <textarea id="question" rows="3" maxlength="500" required></textarea>
-              <div class="actions">
-                <button value="ask" disabled>Ask a question</button>
-                <button value="search" class="secondary" disabled>Find passages</button>
+        <div id="assistant-page">
+          <div id="assistant-content">
+            <div id="assistant-output">
+              <p id="submitted-question" dir="auto" hidden></p>
+              <p id="query-status" class="status" role="status"></p>
+              <section id="answer" hidden aria-live="polite"><h3>Answer</h3><p dir="auto"></p></section>
+              <div id="query-loading" class="skeleton-list" aria-hidden="true" hidden><i></i><i></i><i></i></div>
+              <section id="results" aria-label="Source passages"></section>
+            </div>
+            <form id="query" class="assistant-composer">
+              <label class="visually-hidden" for="question">Question or search phrase</label>
+              <textarea id="question" dir="auto" rows="3" maxlength="500" placeholder="Ask about your documents…" required></textarea>
+              <div class="assistant-actions">
+                <div class="assistant-scope">
+                  <label for="scope">Search in</label>
+                  <select id="scope"><option value="">All visible documents</option></select>
+                </div>
+                <div class="actions">
+                  <button value="ask" data-icon="send" disabled>Ask a question</button>
+                  <button value="search" class="secondary" data-icon="search" disabled>Find passages</button>
+                </div>
               </div>
             </form>
-            <p id="query-status" class="status" role="status"></p>
-            <section id="answer" hidden><h3>Answer</h3><p></p></section>
-            <section id="results" aria-label="Source passages"></section>
-        </section>
+          </div>
+        </div>
+      </section>
+      <section id="settings-view" hidden>
+        <div class="page-heading"><h1>Settings</h1><p class="muted">Preferences are saved in this browser.</p></div>
+        <div class="settings-grid">
+          <section class="panel settings-card">
+            <h2>Language</h2>
+            <p class="muted">Choose the language used in the interface.</p>
+            <div id="workspace-language"></div>
+          </section>
+          <section class="panel settings-card">
+            <h2>Appearance</h2>
+            <div id="workspace-appearance"></div>
+          </section>
+        </div>
       </section>
       <section id="admin-view" hidden>
         <div class="page-heading"><h1>Administration</h1></div>
@@ -171,6 +240,12 @@
         </div>
       </section>
       </div>
+      <aside id="assistant-drawer" aria-labelledby="assistant-drawer-title" hidden>
+        <div class="assistant-drawer-header">
+          <h2 id="assistant-drawer-title">Ask AI</h2>
+          <button id="close-assistant" type="button" class="secondary" data-icon="close" aria-label="Close AI panel"></button>
+        </div>
+      </aside>
     </div>
   </main>
 </body>

@@ -1,3 +1,51 @@
+const iconPaths = {
+  dock: "M3 5h18v14H3z M15 5v14",
+  close: "M6 6l12 12 M18 6L6 18",
+  send: "M12 19V5 M6 11l6-6 6 6",
+  scales: "M12 3v17 M7 21h10 M4 7h16 M5 7l-3 6h6L5 7z M19 7l-3 6h6l-3-6z M3 13c0 2 4 2 4 0 M17 13c0 2 4 2 4 0",
+  settings: "M11 3h2l.6 2.1 1.6.7 2-.9 1.4 1.4-.9 2 .7 1.6 2.1.6v2l-2.1.6-.7 1.6.9 2-1.4 1.4-2-.9-1.6.7-.6 2.1h-2l-.6-2.1-1.6-.7-2 .9-1.4-1.4.9-2-.7-1.6-2.1-.6v-2l2.1-.6.7-1.6-.9-2 1.4-1.4 2 .9 1.6-.7z M14.5 11.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z",
+  brand: "M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h5",
+  library: "M4 4h6v16H4z M10 7h5v13h-5 M15 6l4-1 4 14-4 1z",
+  folder: "M3 8V6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M3 10h18",
+  spark: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M5 15v6 M2 18h6 M20 2v6 M17 5h6",
+  users: "M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M20 21v-2a4 4 0 0 0-3-4 M17 3a4 4 0 0 1 0 8",
+  upload: "M12 16V3 M7 8l5-5 5 5 M4 16v4h16v-4",
+  plus: "M12 5v14 M5 12h14",
+  search: "M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0z M16 16l4 4",
+  chevron: "M9 5l7 7-7 7",
+  logout: "M10 17l5-5-5-5 M15 12H3 M13 4h7v16h-7",
+};
+
+function icon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "icon");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", iconPaths[name]);
+  svg.append(path);
+  return svg;
+}
+
+for (const element of document.querySelectorAll("[data-icon]")) element.prepend(icon(element.dataset.icon));
+
+function setButtonBusy(button, active) {
+  button.disabled = active;
+  if (active) button.setAttribute("aria-busy", "true");
+  else button.removeAttribute("aria-busy");
+}
+
+async function loadPanel(panelId, work) {
+  const panel = el(panelId);
+  panel.setAttribute("aria-busy", "true");
+  try {
+    return await work();
+  } finally {
+    panel.removeAttribute("aria-busy");
+  }
+}
+
 const el = id => document.getElementById(id);
 const roles = { employee: "Employee", manager: "Manager", admin: "Admin" };
 const levels = { restricted: "Restricted", department: "Department only", company: "Company-wide" };
@@ -5,6 +53,7 @@ let user = null;
 let departments = [];
 let librarySize = 0;
 let sessionVersion = 0;
+let accessDocument = null;
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -19,11 +68,11 @@ async function api(path, options, resetOnUnauthorized = true) {
   const body = response.status === 204 ? null : await response.json().catch(() => null);
   if (version !== sessionVersion) throw new DOMException("Session changed", "AbortError");
   if (response.status === 401 && user && resetOnUnauthorized) {
-    clearSession("Your session expired. Sign in again.");
+    clearSession(t("Your session expired. Sign in again."));
     throw new DOMException("Session expired", "AbortError");
   }
   if (!response.ok) {
-    const error = new Error(typeof body?.detail === "string" ? body.detail : `Request failed (${response.status}).`);
+    const error = new Error(typeof body?.detail === "string" ? body.detail : t("Request failed ({status}).", { status: response.status }));
     error.status = response.status;
     throw error;
   }
@@ -39,11 +88,11 @@ function send(path, method, body) {
 }
 
 function report(error, target) {
-  if (error.name !== "AbortError") el(target).textContent = error.message;
+  if (error.name !== "AbortError") el(target).textContent = t(error.message);
 }
 
 function options(select, choices, initial) {
-  select.replaceChildren(...Object.entries(choices).map(([value, label]) => new Option(label, value)));
+  select.replaceChildren(...Object.entries(choices).map(([value, label]) => new Option(t(label), value)));
   if (initial !== undefined) select.value = initial;
 }
 
@@ -61,41 +110,109 @@ function pdfLink(id, label, page) {
 
 function clearSession(message = "") {
   sessionVersion++;
+  closeAssistant();
   el("upload-panel").close();
   el("create-dossier-panel").close();
   dossiers = [];
   selectedDossier = null;
+  selectedMatterTab = "documents";
   uploadDossier = null;
   libraryDocuments = [];
   el("dossier-list").replaceChildren();
+  el("matter-search").value = "";
   el("dossier-detail").replaceChildren();
   el("create-dossier").reset();
+  el("access-panel").close();
+  accessDocument = null;
+  el("access-document").textContent = "";
+  el("access-users").replaceChildren();
+  el("access-user").replaceChildren();
   user = null;
   departments = [];
   librarySize = 0;
-  for (const id of ["app", "account", "startup", "answer"]) el(id).hidden = true;
+  for (const id of ["app", "account", "startup", "answer", "submitted-question"]) el(id).hidden = true;
+  el("submitted-question").textContent = "";
   for (const id of ["documents", "users", "departments", "results"]) el(id).replaceChildren();
   for (const id of ["query", "upload", "login", "register", "department"]) el(id).reset();
   el("answer").querySelector("p").textContent = "";
   el("account-name").textContent = "";
-  el("scope").replaceChildren(new Option("All visible documents", ""));
+  el("account-avatar").textContent = "";
+  el("scope").replaceChildren(new Option(t("All visible documents"), ""));
   el("upload-department").replaceChildren();
   for (const status of document.querySelectorAll(".status")) status.textContent = "";
+  el("login-appearance").append(el("language-setting"), el("theme"));
   el("sign-in").hidden = false;
   el("login-status").textContent = message;
   el("email").focus();
 }
 
+function reveal(...elements) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // A short stagger lets the heading lead and keeps long lists responsive.
+  elements.filter(element => !element.closest("[hidden]")).slice(0, 8).forEach((element, index) => {
+    element.getAnimations().find(animation => animation.id === "idms-reveal")?.cancel();
+    const entrance = element.animate(
+      [{ opacity: .12, transform: "translateY(9px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 420, delay: Math.min(index, 4) * 38, easing: "cubic-bezier(.32,.52,.32,1)", fill: "backwards" },
+    );
+    entrance.id = "idms-reveal";
+  });
+}
+
+let assistantTrigger;
+
+function openAssistant(trigger) {
+  assistantTrigger = trigger;
+  const drawer = el("assistant-drawer");
+  drawer.append(el("assistant-content"));
+  drawer.hidden = false;
+  el("open-assistant").setAttribute("aria-expanded", "true");
+  reveal(drawer);
+  el("question").focus();
+}
+
+function closeAssistant(returnFocus = false) {
+  el("assistant-page").append(el("assistant-content"));
+  el("assistant-drawer").hidden = true;
+  el("open-assistant").setAttribute("aria-expanded", "false");
+  if (returnFocus) (assistantTrigger?.isConnected ? assistantTrigger : el("open-assistant")).focus();
+  assistantTrigger = null;
+}
+
+el("open-assistant").addEventListener("click", event => {
+  if (el("assistant-drawer").hidden) openAssistant(event.currentTarget);
+  else closeAssistant(true);
+});
+el("close-assistant").addEventListener("click", () => closeAssistant(true));
+el("assistant-drawer").addEventListener("keydown", event => {
+  if (event.key === "Escape") closeAssistant(true);
+});
+
 function showView(id) {
+  if (id === "ask-view") closeAssistant();
+  el("open-assistant").hidden = id === "ask-view";
   el("library-view").hidden = id !== "library-view";
   el("ask-view").hidden = id !== "ask-view";
   el("dossiers-view").hidden = id !== "dossiers-view";
   el("admin-view").hidden = id !== "admin-view";
+  el("settings-view").hidden = id !== "settings-view";
+  if (id === "settings-view") el("workspace-settings").setAttribute("aria-current", "page");
+  else el("workspace-settings").removeAttribute("aria-current");
+  reveal(...el(id).querySelectorAll(
+    ":scope > .page-heading, :scope > .panel, #dossier-list-panel, #assistant-page, .settings-card, .admin-grid > .panel",
+  ));
   for (const button of el("navigation").querySelectorAll("button")) {
     if (button.dataset.view === id) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
 }
+
+el("workspace-settings").addEventListener("click", () => {
+  showView("settings-view");
+  const heading = el("settings-view").querySelector("h1");
+  heading.tabIndex = -1;
+  heading.focus();
+});
 
 async function startSession(account) {
   sessionVersion++;
@@ -104,7 +221,10 @@ async function startSession(account) {
   el("sign-in").hidden = true;
   el("app").hidden = false;
   el("account").hidden = false;
-  el("account-name").textContent = `${user.name} · ${roles[user.role]}`;
+  el("workspace-appearance").append(el("theme"));
+  el("workspace-language").append(el("language-setting"));
+  el("account-name").replaceChildren(node("strong", user.name), node("small", t(roles[user.role])));
+  el("account-avatar").textContent = user.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   el("admin-navigation").hidden = user.role !== "admin";
   el("open-upload").hidden = true;
   el("open-dossier").hidden = true;
@@ -121,8 +241,8 @@ el("login").addEventListener("submit", async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const button = form.querySelector("button");
-  button.disabled = true;
-  el("login-status").textContent = "Signing in…";
+  setButtonBusy(button, true);
+  el("login-status").textContent = t("Signing in…");
   try {
     const credentials = Object.fromEntries(new FormData(form));
     const account = await send("/api/login", "POST", credentials);
@@ -132,7 +252,7 @@ el("login").addEventListener("submit", async event => {
     report(error, user ? "app-status" : "login-status");
   } finally {
     form.elements.password.value = "";
-    button.disabled = false;
+    setButtonBusy(button, false);
   }
 });
 
@@ -150,7 +270,7 @@ el("logout").addEventListener("click", async event => {
 });
 
 el("navigation").addEventListener("click", async event => {
-  const view = event.target.dataset.view;
+  const view = event.target.closest("button[data-view]")?.dataset.view;
   if (!view || !user || (view === "admin-view" && user.role !== "admin")) return;
   showView(view);
   try {
@@ -170,7 +290,7 @@ async function refreshDepartments() {
   departments = await api("/api/departments");
   const select = el("upload-department");
   const previous = select.value;
-  departmentSelect(select, user.role === "admin" ? "No department" : "Choose a department");
+  departmentSelect(select, user.role === "admin" ? t("No department") : t("Choose a department"));
   select.required = user.role === "manager";
   if (departments.some(dept => String(dept.id) === previous)) select.value = previous;
   el("open-upload").hidden = user.role === "manager" && departments.length === 0;
@@ -184,11 +304,11 @@ function setQueryButtons(busy = false) {
 }
 
 async function refreshLibrary() {
-  const docs = await api("/api/documents");
+  const docs = await loadPanel("library-panel", () => api("/api/documents"));
   libraryDocuments = docs;
   librarySize = docs.length;
   const selected = el("scope").value;
-  el("scope").replaceChildren(new Option("All visible documents", ""));
+  el("scope").replaceChildren(new Option(t("All visible documents"), ""));
   el("documents").replaceChildren();
   el("document-count").textContent = String(docs.length);
   el("empty-library").hidden = docs.length !== 0;
@@ -197,42 +317,121 @@ async function refreshLibrary() {
     const item = node("tr");
     const name = node("th");
     name.scope = "row";
-    const detail = [`${doc.passage_count} passages`,
-      doc.ocr_pages.length ? `OCR on ${doc.ocr_pages.length} pages` : null].filter(Boolean).join(" · ");
-    name.append(pdfLink(doc.id, doc.name), node("small", detail));
+    const detail = [t("{count} passages", { count: doc.passage_count }),
+      doc.ocr_pages.length ? t("OCR on {count} pages", { count: doc.ocr_pages.length }) : null].filter(Boolean).join(" · ");
+    const file = node("div", null, "file-cell");
+    const mark = node("span", null, "file-mark");
+    mark.append(icon("brand"));
+    const metadata = node("div");
+    metadata.append(pdfLink(doc.id, doc.name), node("small", detail));
+    file.append(mark, metadata);
+    name.append(file);
     const confidentiality = node("td");
     const accessLevel = doc.dossier_id ? "restricted" : doc.confidentiality;
-    confidentiality.append(node("span", doc.dossier_id ? "Dossier members" : levels[accessLevel], `badge access-${accessLevel}`));
-    const actions = node("td");
-    const ask = node("button", "Ask AI", "secondary row-action");
-    ask.type = "button";
-    ask.addEventListener("click", () => {
-      showView("ask-view");
-      el("scope").value = doc.id;
-      el("question").focus();
-    });
-    actions.append(ask);
+    confidentiality.append(node("span", doc.dossier_id ? t("Dossier members") : t(levels[accessLevel]), `badge access-${accessLevel}`));
+    const actions = node("td", null, "document-actions");
+    actions.append(askDocumentButton(doc));
+    if (user.role === "admin" && !doc.dossier_id && doc.confidentiality === "restricted") {
+      const access = node("button", t("Manage access"), "secondary row-action");
+      access.type = "button";
+      access.prepend(icon("users"));
+      access.addEventListener("click", () => openAccessPanel(doc));
+      actions.append(access);
+    }
     if (doc.can_manage) actions.append(documentControls(doc));
     item.append(name, node("td", doc.department_name ?? "—"), confidentiality, node("td", String(doc.pages)), actions);
     el("documents").append(item);
   }
   if (docs.some(doc => doc.id === selected)) el("scope").value = selected;
   setQueryButtons();
+  reveal(...el("documents").children, el("empty-library"));
 }
+
+function askDocumentButton(doc) {
+  const ask = node("button", t("Ask AI"), "secondary row-action");
+  ask.type = "button";
+  ask.prepend(icon("spark"));
+  ask.addEventListener("click", () => {
+    el("scope").value = doc.id;
+    openAssistant(ask);
+  });
+  return ask;
+}
+
+async function openAccessPanel(doc) {
+  accessDocument = doc.id;
+  el("access-document").textContent = doc.name;
+  el("access-status").textContent = t("Loading access…");
+  el("access-users").replaceChildren();
+  el("access-empty").hidden = true;
+  el("grant-access").hidden = true;
+  el("access-panel").showModal();
+  try {
+    await refreshAccess(doc.id);
+    if (accessDocument === doc.id) el("access-status").textContent = "";
+  } catch (error) {
+    if (accessDocument === doc.id) report(error, "access-status");
+  }
+}
+
+async function refreshAccess(id) {
+  const [grants, users] = await Promise.all([
+    api(`/api/admin/documents/${id}/access`),
+    api("/api/admin/users"),
+  ]);
+  if (accessDocument !== id) return;
+  const granted = new Set(grants.map(account => account.id));
+  const eligible = users.filter(account => account.is_active && account.role !== "admin" && !granted.has(account.id));
+  el("access-user").replaceChildren(new Option(t("Choose a user"), ""), ...eligible.map(
+    account => new Option(`${account.name} · ${account.email}`, account.id),
+  ));
+  el("grant-access").hidden = eligible.length === 0;
+  el("access-empty").hidden = grants.length > 0;
+  el("access-users").replaceChildren(...grants.map(account => {
+    const entry = node("li");
+    entry.append(node("strong", account.name), node("small", account.email + (account.is_active ? "" : ` · ${t("Disabled")}`)));
+    const revoke = node("button", t("Revoke access"), "secondary danger");
+    revoke.type = "button";
+    revoke.addEventListener("click", async () => {
+      revoke.disabled = true;
+      try {
+        await changeAccess(id, account.id, "DELETE");
+      } catch (error) {
+        if (accessDocument === id) report(error, "access-status");
+      } finally {
+        revoke.disabled = false;
+      }
+    });
+    entry.append(revoke);
+    return entry;
+  }));
+}
+
+async function changeAccess(id, accountId, method) {
+  await api(`/api/admin/documents/${id}/access/${accountId}`, { method });
+  if (accessDocument !== id) return;
+  await refreshAccess(id);
+  if (accessDocument === id) el("access-status").textContent = method === "PUT" ? t("Access granted.") : t("Access revoked.");
+}
+
+el("close-access").addEventListener("click", () => el("access-panel").close());
+el("access-panel").addEventListener("close", () => {
+  if (!el("access-panel").open) accessDocument = null;
+});
 
 function documentControls(doc) {
   const details = node("details");
-  details.append(node("summary", "Manage document"));
+  details.append(node("summary", t("Manage document")));
   const form = node("form");
-  const label = node("label", "Confidentiality");
+  const label = node("label", t("Confidentiality"));
   const select = node("select");
   const choices = { ...levels };
   if (doc.department_id === null) delete choices.department;
   options(select, choices, doc.confidentiality);
   label.append(select);
   const actions = node("div", null, "actions");
-  const save = node("button", "Save access", "secondary");
-  const remove = node("button", "Delete PDF", "secondary danger");
+  const save = node("button", t("Save access"), "secondary");
+  const remove = node("button", t("Delete PDF"), "secondary danger");
   remove.type = "button";
   actions.append(save, remove);
   if (!doc.dossier_id) form.append(label);
@@ -243,7 +442,7 @@ function documentControls(doc) {
     await changeDocument(doc, save, "PATCH", "/confidentiality", { confidentiality: select.value });
   });
   remove.addEventListener("click", async () => {
-    if (window.confirm(`Delete “${doc.name}” and its indexed passages?`)) {
+    if (window.confirm(t("Delete “{name}” and its indexed passages?", { name: doc.name }))) {
       await changeDocument(doc, remove, "DELETE");
     }
   });
@@ -256,11 +455,13 @@ async function changeDocument(doc, button, method, suffix = "", body) {
   el("document-status").textContent = "";
   try {
     await send(`/api/documents/${doc.id}${suffix}`, method, body);
+    el("submitted-question").hidden = true;
+    el("submitted-question").textContent = "";
     el("answer").hidden = true;
     el("answer").querySelector("p").textContent = "";
     el("results").replaceChildren();
     await refreshLibrary();
-    el("document-status").textContent = method === "DELETE" ? "PDF deleted." : "Confidentiality updated.";
+    el("document-status").textContent = method === "DELETE" ? t("PDF deleted.") : t("Confidentiality updated.");
   } catch (error) {
     report(error, "document-status");
   } finally {
@@ -273,24 +474,28 @@ function onSubmit(formId, statusId, work) {
     event.preventDefault();
     const form = event.currentTarget;
     const button = form.querySelector("button");
-    button.disabled = true;
+    setButtonBusy(button, true);
     el(statusId).textContent = "";
     try {
       await work(form, new FormData(form));
     } catch (error) {
       report(error, statusId);
     } finally {
-      button.disabled = false;
+      setButtonBusy(button, false);
     }
   });
 }
+
+onSubmit("grant-access", "access-status", async () => {
+  await changeAccess(accessDocument, el("access-user").value, "PUT");
+});
 
 function openUpload(dossier = null) {
   uploadDossier = dossier;
   el("upload-options").hidden = Boolean(dossier);
   el("upload-department").disabled = Boolean(dossier);
   el("upload-dossier-name").hidden = !dossier;
-  el("upload-dossier-name").textContent = dossier ? `Dossier: ${dossier.title}` : "";
+  el("upload-dossier-name").textContent = dossier ? t("Dossier: {title}", { title: dossier.title }) : "";
   el("upload-status").textContent = "";
   el("upload-panel").showModal();
 }
@@ -307,13 +512,13 @@ onSubmit("upload", "upload-status", async (form, data) => {
     params.set("confidentiality", el("upload-confidentiality").value);
     if (department) params.set("department_id", department);
   }
-  el("upload-status").textContent = "Extracting text and indexing passages…";
+  el("upload-status").textContent = t("Extracting text and indexing passages…");
   const doc = await api(`/api/documents?${params}`, { method: "POST", body: data });
   form.reset();
   await refreshLibrary();
   el("upload-panel").close();
   if (dossier) await refreshDossiers();
-  el(dossier ? "dossier-status" : "document-status").textContent = `Indexed ${doc.passage_count} passages.`;
+  el(dossier ? "dossier-status" : "document-status").textContent = t("Indexed {count} passages.", { count: doc.passage_count });
 });
 
 onSubmit("register", "register-status", async (form, data) => {
@@ -321,7 +526,7 @@ onSubmit("register", "register-status", async (form, data) => {
     const created = await send("/api/admin/users", "POST", Object.fromEntries(data));
     form.reset();
     await refreshUsers();
-    el("register-status").textContent = `Created account for ${created.name}.`;
+    el("register-status").textContent = t("Created account for {name}.", { name: created.name });
   } finally {
     form.elements.password.value = "";
   }
@@ -332,26 +537,27 @@ onSubmit("department", "department-status", async (form, data) => {
   form.reset();
   await refreshDepartments();
   await refreshUsers();
-  el("department-status").textContent = "Department created.";
+  el("department-status").textContent = t("Department created.");
 });
 
 async function refreshUsers() {
   const users = await api("/api/admin/users");
   el("users").replaceChildren(...users.map(userRow));
+  reveal(...el("users").children);
 }
 
 function userRow(account) {
   const item = node("li");
   const names = departments.filter(dept => account.department_ids.includes(dept.id)).map(dept => dept.name);
   item.append(node("strong", account.name),
-    node("small", [account.email, roles[account.role], account.is_active ? "Active" : "Disabled"].join(" · ")),
-    node("small", names.join(", ") || "No departments"));
+    node("small", [account.email, t(roles[account.role]), account.is_active ? t("Active") : t("Disabled")].join(" · ")),
+    node("small", names.join(", ") || t("No departments")));
   const details = node("details");
-  details.append(node("summary", "Manage account"));
+  details.append(node("summary", t("Manage account")));
   const controls = node("div", null, "user-controls");
   const role = node("select");
   options(role, roles, account.role);
-  controls.append(userForm("Role", role, "Save role", async () => {
+  controls.append(userForm(t("Role"), role, t("Save role"), async () => {
     const updated = await send(`/api/admin/users/${account.id}/role`, "PATCH", { role: role.value });
     if (updated.id === user.id && updated.role !== user.role) {
       clearSession();
@@ -359,34 +565,34 @@ function userRow(account) {
       return;
     }
     await refreshUsers();
-    el("users-status").textContent = "Role updated.";
+    el("users-status").textContent = t("Role updated.");
   }));
   const available = departments.filter(dept => !account.department_ids.includes(dept.id));
   if (available.length) {
     const membership = node("select");
     membership.required = true;
-    departmentSelect(membership, "Choose a department", available);
-    controls.append(userForm("Assign department", membership, "Assign", async () => {
+    departmentSelect(membership, t("Choose a department"), available);
+    controls.append(userForm(t("Assign department"), membership, t("Assign"), async () => {
       await api(`/api/admin/users/${account.id}/departments/${membership.value}`, { method: "PUT" });
       await refreshUsers();
-      el("users-status").textContent = "Department assigned.";
+      el("users-status").textContent = t("Department assigned.");
     }));
   }
   details.append(controls);
   if (account.is_active) {
-    const disable = node("button", "Disable account", "secondary danger");
+    const disable = node("button", t("Disable account"), "secondary danger");
     disable.type = "button";
     disable.addEventListener("click", async () => {
-      if (!window.confirm(`Disable ${account.name}’s account?`)) return;
+      if (!window.confirm(t("Disable {name}’s account?", { name: account.name }))) return;
       disable.disabled = true;
       try {
         await api(`/api/admin/users/${account.id}/disable`, { method: "POST" });
         if (account.id === user.id) {
-          clearSession("Your account has been disabled.");
+          clearSession(t("Your account has been disabled."));
           return;
         }
         await refreshUsers();
-        el("users-status").textContent = "Account disabled.";
+        el("users-status").textContent = t("Account disabled.");
       } catch (error) {
         report(error, "users-status");
       } finally {
@@ -401,9 +607,9 @@ function userRow(account) {
 
 function userForm(title, control, action, work) {
   const form = node("form");
-  const label = node("label", title);
+  const label = node("label", t(title));
   label.append(control);
-  const button = node("button", action, "secondary");
+  const button = node("button", t(action), "secondary");
   form.append(label, button);
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -424,119 +630,244 @@ el("query").addEventListener("submit", async event => {
   event.preventDefault();
   const question = el("question").value.trim();
   if (!question) {
-    el("query-status").textContent = "Enter a question or search phrase.";
+    el("query-status").textContent = t("Enter a question or search phrase.");
     return;
   }
   const mode = event.submitter?.value ?? "ask";
+  el("submitted-question").textContent = question;
+  el("submitted-question").hidden = false;
+  el("question").value = "";
+  reveal(el("submitted-question"));
   setQueryButtons(true);
+  const submitter = event.submitter ?? el("query").querySelector('button[value="ask"]');
+  setButtonBusy(submitter, true);
+  el("query-loading").hidden = false;
   el("results").replaceChildren();
   el("answer").hidden = true;
-  el("query-status").textContent = mode === "ask" ? "Retrieving passages and asking the local model…" : "Ranking passages…";
+  el("assistant-output").scrollTop = 0;
+  el("query-status").textContent = mode === "ask" ? t("Retrieving passages and asking the local model…") : t("Ranking passages…");
   try {
     const result = await send(`/api/${mode}`, "POST", { question, document_id: el("scope").value || null });
     el("query-status").textContent = "";
     if (mode === "ask") {
       el("answer").hidden = false;
-      el("answer").querySelector("p").textContent = result.answer ?? "The retrieved passages don’t provide enough evidence.";
+      el("answer").querySelector("p").textContent = result.answer ?? t("The retrieved passages don’t provide enough evidence.");
+      reveal(el("answer"));
     } else if (!result.sources.length) {
-      el("query-status").textContent = "There are no indexed passages for this selection.";
+      el("query-status").textContent = t("There are no indexed passages for this selection.");
     }
     for (const source of result.sources) {
       const card = node("article");
-      card.append(pdfLink(source.document_id, `${source.name} · page ${source.page}`, source.page));
-      if (mode === "search") card.append(node("small", `Cosine similarity ${source.score.toFixed(3)}`));
-      card.append(node("p", source.text));
+      card.append(pdfLink(source.document_id, `${source.name} · ${t("page {page}", { page: source.page })}`, source.page));
+      if (mode === "search") card.append(node("small", t("Cosine similarity {score}", { score: source.score.toFixed(3) })));
+      const excerpt = node("p", source.text);
+      excerpt.dir = "auto";
+      card.append(excerpt);
       el("results").append(card);
     }
+    if (result.sources.length) reveal(...el("results").children);
   } catch (error) {
     report(error, "query-status");
   } finally {
+    el("query-loading").hidden = true;
+    setButtonBusy(submitter, false);
     setQueryButtons();
   }
 });
 
 let dossiers = [];
 let selectedDossier = null;
+let selectedMatterTab = "documents";
 let uploadDossier = null;
 let libraryDocuments = [];
 
 const theme = el("theme");
 const storedTheme = localStorage.getItem("idms-theme");
-theme.value = storedTheme === "dark" || (!storedTheme && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
-document.documentElement.dataset.theme = theme.value;
-theme.addEventListener("change", () => {
-  document.documentElement.dataset.theme = theme.value;
-  localStorage.setItem("idms-theme", theme.value);
+const wantsDark = matchMedia("(prefers-color-scheme: dark)").matches;
+
+function applyTheme(dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  theme.setAttribute("aria-checked", String(dark));
+  theme.title = dark ? t("Switch to light mode") : t("Switch to dark mode");
+}
+
+// Preserve the light/dark preference from the previous appearance menu.
+applyTheme(storedTheme ? ["dark", "slate", "navy"].includes(storedTheme) : wantsDark);
+theme.addEventListener("click", () => {
+  const dark = theme.getAttribute("aria-checked") !== "true";
+  applyTheme(dark);
+  localStorage.setItem("idms-theme", dark ? "dark" : "light");
+});
+
+el("language").addEventListener("change", event => {
+  applyLanguage(event.currentTarget.value);
+  localStorage.setItem("idms-language", locale);
+  applyTheme(theme.getAttribute("aria-checked") === "true");
+  if (user) el("account-name").replaceChildren(node("strong", user.name), node("small", t(roles[user.role])));
 });
 
 async function refreshDossiers() {
-  dossiers = await api("/api/dossiers");
+  dossiers = await loadPanel("dossier-list-panel", () => api("/api/dossiers"));
   el("dossiers-empty").hidden = dossiers.length > 0;
-  if (!dossiers.some(dossier => dossier.id === selectedDossier)) selectedDossier = dossiers[0]?.id ?? null;
-  await renderDossiers();
+  el("dossier-count").hidden = dossiers.length === 0;
+  el("dossier-count").textContent = String(dossiers.length);
+  if (!dossiers.some(dossier => dossier.id === selectedDossier)) {
+    selectedDossier = dossiers[0]?.id ?? null;
+    selectedMatterTab = "documents";
+  }
+  const detailReady = renderDossiers();
+  reveal(...el("dossier-list").children, el("dossiers-empty"));
+  await detailReady;
 }
 
-async function renderDossiers() {
-  const selected = dossiers.find(dossier => dossier.id === selectedDossier);
-  el("dossier-list").replaceChildren(...dossiers.map(dossier => {
+function renderMatterIndex(focusSelection = false) {
+  const filter = el("matter-search").value.trim().toLocaleLowerCase();
+  const matches = dossiers.filter(({ reference, title, department_name }) =>
+    `${reference} ${title} ${department_name}`.toLocaleLowerCase().includes(filter));
+  el("matters-no-match").hidden = !dossiers.length || matches.length > 0;
+  el("dossier-list").replaceChildren(...matches.map(dossier => {
     const item = node("li");
-    const button = node("button", dossier.title, "dossier-item");
+    const button = node("button", null, "dossier-item");
     button.type = "button";
+    const mark = node("span", null, "matter-icon");
+    mark.append(icon("folder"));
+    const caption = node("span", null, "matter-caption");
+    caption.append(node("small", dossier.reference), node("strong", dossier.title), node("small", dossier.department_name));
+    const arrow = icon("chevron");
+    arrow.classList.add("matter-arrow");
+    button.append(mark, caption, arrow);
+    button.setAttribute("aria-label", dossier.title);
     button.setAttribute("aria-pressed", String(dossier.id === selectedDossier));
     button.addEventListener("click", async () => {
+      if (selectedDossier === dossier.id) return;
       selectedDossier = dossier.id;
+      selectedMatterTab = "documents";
       el("dossier-status").textContent = "";
       try {
-        await renderDossiers();
+        await renderDossiers(true);
       } catch (error) {
         report(error, "dossier-status");
       }
     });
-    item.append(button, node("small", `${dossier.reference} · ${dossier.department_name}`));
+    item.append(button);
     return item;
   }));
+  if (focusSelection) el("dossier-list").querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+}
+
+el("matter-search").addEventListener("input", () => renderMatterIndex());
+
+async function renderDossiers(focusSelection = false) {
+  renderMatterIndex(focusSelection);
+  const selected = dossiers.find(dossier => dossier.id === selectedDossier);
   const detail = el("dossier-detail");
   detail.replaceChildren();
   detail.hidden = !selected;
   if (!selected) return;
 
-  const heading = node("div", null, "split-heading");
-  heading.append(node("h2", selected.title));
+  const heading = node("header", null, "matter-header");
+  const matter = node("div", null, "matter-identity");
+  const mark = node("span", null, "matter-icon");
+  mark.append(icon("folder"));
+  const title = node("div", null, "matter-title");
+  const caseTitle = node("h2", selected.title);
+  caseTitle.id = "matter-title";
+  const meta = node("div", null, "matter-metadata");
+  meta.append(node("span", selected.reference, "matter-reference"), node("span", selected.department_name));
+  title.append(caseTitle, meta);
+  matter.append(mark, title);
+  heading.append(matter);
   if (selected.can_manage) {
-    const upload = node("button", "Upload to dossier", "secondary");
+    const upload = node("button", t("Upload to dossier"), "secondary");
     upload.type = "button";
+    upload.prepend(icon("upload"));
     upload.addEventListener("click", () => openUpload(selected));
     heading.append(upload);
   }
-  detail.append(heading, node("p", `${selected.reference} · ${selected.department_name}`, "muted"));
+  detail.append(heading);
+
   const pdfs = libraryDocuments.filter(doc => doc.dossier_id === selected.id);
-  detail.append(node("h3", "Documents"));
+  const documents = node("section", null, "matter-documents");
+  documents.id = "matter-documents";
+  const documentHeading = node("div", null, "matter-section-heading");
+  documentHeading.append(node("h3", t("Documents")), node("span", String(pdfs.length), "badge"));
+  documents.append(documentHeading);
   if (pdfs.length) {
     const list = node("ul");
     for (const doc of pdfs) {
-      const item = node("li");
-      item.append(pdfLink(doc.id, doc.name));
+      const item = node("li", null, "matter-file");
+      const documentIcon = node("span", null, "file-mark");
+      documentIcon.append(icon("brand"));
+      const file = node("div", null, "matter-file-info");
+      file.append(pdfLink(doc.id, doc.name), node("small", t(doc.pages === 1 ? "{count} page" : "{count} pages", { count: doc.pages })));
+      item.append(documentIcon, file, askDocumentButton(doc));
       list.append(item);
     }
-    detail.append(list);
+    documents.append(list);
   } else {
-    detail.append(node("p", "No documents are available to you in this dossier.", "muted"));
+    const empty = node("div", null, "matter-empty");
+    empty.append(icon("brand"), node("p", t("No documents are available to you in this dossier."), "muted"));
+    documents.append(empty);
   }
-  if (!selected.can_manage) return;
-  const people = await api(`/api/dossiers/${selected.id}/people`);
-  if (selectedDossier !== selected.id || !detail.contains(heading)) return;
+  if (!selected.can_manage) {
+    detail.append(documents);
+    reveal(heading, documents);
+    return;
+  }
+
+  const tabs = node("div", null, "matter-tabs");
+  tabs.setAttribute("role", "group");
+  tabs.setAttribute("aria-label", t("Matter details"));
+  detail.append(tabs, documents);
 
   const roster = node("section", null, "dossier-roster");
-  roster.append(node("h3", "Assigned members"));
+  roster.id = "matter-members";
+  const rosterHeading = node("div", null, "matter-section-heading");
+  rosterHeading.append(node("h3", t("Assigned members")));
+  const loading = node("p", t("Loading members…"), "startup");
+  loading.prepend(node("span", null, "spinner"));
+  loading.setAttribute("role", "status");
+  roster.append(rosterHeading, loading);
+  detail.append(roster);
+  const sections = { documents, members: roster };
+  const choices = [["documents", t("Documents")], ["members", t("Members")]];
+  function selectTab(key, animate = false) {
+    selectedMatterTab = key;
+    for (const [name, panel] of Object.entries(sections)) panel.hidden = name !== key;
+    for (const button of tabs.children) {
+      button.setAttribute("aria-pressed", String(button.dataset.section === key));
+    }
+    if (animate) reveal(...sections[key].children);
+  }
+  for (const [key, label] of choices) {
+    const button = node("button", label);
+    button.type = "button";
+    button.dataset.section = key;
+    button.setAttribute("aria-controls", sections[key].id);
+    button.prepend(icon(key === "documents" ? "brand" : "users"));
+    button.addEventListener("click", () => selectTab(key, selectedMatterTab !== key));
+    tabs.append(button);
+  }
+  selectTab(selectedMatterTab);
+  reveal(heading, tabs, documents, roster);
+
+  let people;
+  try {
+    people = await api(`/api/dossiers/${selected.id}/people`);
+  } finally {
+    loading.remove();
+  }
+  if (selectedDossier !== selected.id || !detail.contains(heading)) return;
   const assigned = people.filter(person => person.is_member);
-  if (!assigned.length) roster.append(node("p", "No members assigned.", "muted"));
+  rosterHeading.append(node("span", String(assigned.length), "badge"));
+  if (!assigned.length) roster.append(node("p", t("No members assigned."), "muted"));
   const list = node("ul");
   for (const person of assigned) {
     const item = node("li");
-    item.append(node("span", person.name + (person.is_active ? "" : " · Disabled")));
-    const remove = node("button", "Remove", "secondary danger");
+    item.append(node("span", person.name + (person.is_active ? "" : ` · ${t("Disabled")}`)));
+    const remove = node("button", t("Remove"), "secondary danger");
     remove.type = "button";
-    remove.setAttribute("aria-label", `Remove ${person.name}`);
+    remove.setAttribute("aria-label", t("Remove {name}", { name: person.name }));
     remove.addEventListener("click", () => updateDossierMember(selected.id, person.id, "DELETE", remove));
     item.append(remove);
     list.append(item);
@@ -544,13 +875,13 @@ async function renderDossiers() {
   roster.append(list);
   const eligible = people.filter(person => person.is_active && !person.is_member);
   if (eligible.length) {
-    const form = node("form");
-    const label = node("label", "Assign member");
+    const form = node("form", null, "matter-assign");
+    const label = node("label", t("Assign member"));
     const select = node("select");
     select.required = true;
-    select.replaceChildren(new Option("Choose a user", ""), ...eligible.map(person => new Option(person.name, person.id)));
+    select.replaceChildren(new Option(t("Choose a user"), ""), ...eligible.map(person => new Option(person.name, person.id)));
     label.append(select);
-    const add = node("button", "Assign");
+    const add = node("button", t("Assign"));
     form.append(label, add);
     form.addEventListener("submit", event => {
       event.preventDefault();
@@ -558,7 +889,7 @@ async function renderDossiers() {
     });
     roster.append(form);
   }
-  detail.append(roster);
+  reveal(...list.children, ...roster.querySelectorAll(":scope > .muted, :scope > form"));
 }
 
 async function updateDossierMember(id, accountId, method, button) {
@@ -567,7 +898,7 @@ async function updateDossierMember(id, accountId, method, button) {
     await api(`/api/dossiers/${id}/members/${accountId}`, { method });
     await refreshLibrary();
     await refreshDossiers();
-    el("dossier-status").textContent = method === "PUT" ? "Member assigned." : "Member removed.";
+    el("dossier-status").textContent = method === "PUT" ? t("Member assigned.") : t("Member removed.");
   } catch (error) {
     report(error, "dossier-status");
   } finally {
@@ -576,7 +907,7 @@ async function updateDossierMember(id, accountId, method, button) {
 }
 
 el("open-dossier").addEventListener("click", () => {
-  departmentSelect(el("dossier-department"), "Choose a department");
+  departmentSelect(el("dossier-department"), t("Choose a department"));
   el("create-dossier-status").textContent = "";
   el("create-dossier-panel").showModal();
 });
@@ -588,13 +919,15 @@ onSubmit("create-dossier", "create-dossier-status", async (form, data) => {
   form.reset();
   el("create-dossier-panel").close();
   selectedDossier = created.id;
+  selectedMatterTab = "documents";
+  el("matter-search").value = "";
   await refreshDossiers();
-  el("dossier-status").textContent = "Dossier created.";
+  el("dossier-status").textContent = t("Dossier created.");
 });
 
 api("/api/me", undefined, false)
   .then(startSession)
   .catch(error => {
-    if (!user) clearSession(error.status === 401 ? "" : error.message);
+    if (!user) clearSession(error.status === 401 ? "" : t(error.message));
     else report(error, "app-status");
   });
