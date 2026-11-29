@@ -326,12 +326,25 @@ function watchIndexing() {
   }, 2000);
 }
 
-function documentIndexingStatus(doc) {
-  if (doc.status === "processing") return t("Indexing…");
-  if (doc.status === "failed") {
-    return doc.indexing_error ? t("Indexing failed: {error}", { error: t(doc.indexing_error) }) : t("Indexing failed.");
-  }
-  return "";
+const indexingLabels = { processing: "Indexing…", ready: "Ready", failed: "Indexing failed." };
+
+function indexingBadge(doc, context) {
+  const badge = node("span", t(indexingLabels[doc.status]), `badge index-${doc.status}`);
+  if (doc.status !== "failed" || !doc.indexing_error) return badge;
+
+  const help = node("span", null, "indexing-help");
+  const tooltip = node("small", translateIndexingError(doc.indexing_error), "indexing-error");
+  tooltip.id = `indexing-error-${context}-${doc.id}`;
+  tooltip.setAttribute("role", "tooltip");
+  badge.tabIndex = 0;
+  badge.setAttribute("aria-describedby", tooltip.id);
+  help.append(badge, tooltip);
+  return help;
+}
+
+function confidentialityBadge(doc) {
+  const level = doc.dossier_id ? "restricted" : doc.confidentiality;
+  return node("span", t(doc.dossier_id ? "Dossier members" : levels[level]), `badge access-${level}`);
 }
 
 async function refreshLibrary() {
@@ -352,18 +365,20 @@ function renderLibrary(docs, animate = true) {
     const item = node("tr");
     const name = node("th");
     name.scope = "row";
-    const detail = documentIndexingStatus(doc) || [t("{count} passages", { count: doc.passage_count }),
+    const detail = [t("{count} passages", { count: doc.passage_count }),
       doc.ocr_pages.length ? t("OCR on {count} pages", { count: doc.ocr_pages.length }) : null].filter(Boolean).join(" · ");
     const file = node("div", null, "file-cell");
     const mark = node("span", null, "file-mark");
     mark.append(icon("brand"));
     const metadata = node("div");
-    metadata.append(pdfLink(doc.id, doc.name), node("small", detail));
+    const badges = node("div", null, "document-badges");
+    badges.append(indexingBadge(doc, "library"));
+    metadata.append(pdfLink(doc.id, doc.name), badges);
+    if (doc.status === "ready") metadata.append(node("small", detail));
     file.append(mark, metadata);
     name.append(file);
     const confidentiality = node("td");
-    const accessLevel = doc.dossier_id ? "restricted" : doc.confidentiality;
-    confidentiality.append(node("span", doc.dossier_id ? t("Dossier members") : t(levels[accessLevel]), `badge access-${accessLevel}`));
+    confidentiality.append(confidentialityBadge(doc));
     const actions = node("td", null, "document-actions");
     if (doc.status === "ready") actions.append(askDocumentButton(doc));
     if (user.role === "admin" && !doc.dossier_id && doc.confidentiality === "restricted") {
@@ -834,8 +849,12 @@ async function renderDossiers(focusSelection = false) {
       const documentIcon = node("span", null, "file-mark");
       documentIcon.append(icon("brand"));
       const file = node("div", null, "matter-file-info");
-      const detail = documentIndexingStatus(doc) || t(doc.pages === 1 ? "{count} page" : "{count} pages", { count: doc.pages });
-      file.append(pdfLink(doc.id, doc.name), node("small", detail));
+      const badges = node("div", null, "document-badges");
+      badges.append(indexingBadge(doc, "dossier"), confidentialityBadge(doc));
+      file.append(pdfLink(doc.id, doc.name), badges);
+      if (doc.status === "ready") {
+        file.append(node("small", t(doc.pages === 1 ? "{count} page" : "{count} pages", { count: doc.pages })));
+      }
       item.append(documentIcon, file);
       if (doc.status === "ready") item.append(askDocumentButton(doc));
       list.append(item);

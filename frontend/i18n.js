@@ -1,9 +1,15 @@
 const french = {
+  "The PDF could not be read.": "Impossible de lire ce PDF.",
+  "Password-protected PDFs are unsupported.": "Les PDF protégés par mot de passe ne sont pas pris en charge.",
+  "Choose a PDF with at most 100 pages.": "Choisissez un PDF de 100 pages maximum.",
+  "No readable text was found in this PDF.": "Aucun texte lisible n’a été trouvé dans ce PDF.",
+  "OCR timed out on page {page}.": "L’OCR a dépassé le délai à la page {page}.",
+  "OCR failed on page {page}. Check the PDF and Tesseract language data ({languages}).": "L’OCR a échoué à la page {page}. Vérifiez le PDF et les données de langue Tesseract ({languages}).",
+  "Ready": "Prêt",
   "Uploading PDF…": "Import du PDF…",
   "PDF uploaded.": "PDF importé.",
   "Indexing…": "Indexation en cours…",
   "Indexing failed.": "Échec de l’indexation.",
-  "Indexing failed: {error}": "Échec de l’indexation : {error}",
   "OCR exceeded the time limit for this PDF.": "L’OCR a dépassé le délai prévu pour ce PDF.",
   "The local embedding model could not index this PDF.": "Le modèle local n’a pas pu indexer ce PDF.",
   "{count} pages": "{count} pages",
@@ -152,11 +158,17 @@ const french = {
 };
 
 const arabic = {
+  "The PDF could not be read.": "تعذّرت قراءة ملف PDF.",
+  "Password-protected PDFs are unsupported.": "ملفات PDF المحمية بكلمة مرور غير مدعومة.",
+  "Choose a PDF with at most 100 pages.": "اختر ملف PDF لا يتجاوز 100 صفحة.",
+  "No readable text was found in this PDF.": "لم يُعثر على نص قابل للقراءة في هذا الملف.",
+  "OCR timed out on page {page}.": "تجاوز التعرّف الضوئي المهلة في الصفحة {page}.",
+  "OCR failed on page {page}. Check the PDF and Tesseract language data ({languages}).": "فشل التعرّف الضوئي في الصفحة {page}. تحقّق من الملف وبيانات لغة Tesseract ({languages}).",
+  "Ready": "جاهز",
   "Uploading PDF…": "جارٍ رفع ملف PDF…",
   "PDF uploaded.": "تم رفع ملف PDF.",
   "Indexing…": "جارٍ الفهرسة…",
   "Indexing failed.": "تعذّرت الفهرسة.",
-  "Indexing failed: {error}": "تعذّرت الفهرسة: {error}",
   "OCR exceeded the time limit for this PDF.": "تجاوز التعرّف الضوئي المهلة المحددة لهذا الملف.",
   "The local embedding model could not index this PDF.": "تعذّرت فهرسة هذا الملف باستخدام النموذج المحلي.",
   "{count} passages": "عدد المقاطع: {count}",
@@ -318,6 +330,19 @@ function hasTranslation(message) {
 function t(message, values = {}) {
   const translated = Object.hasOwn(translations[locale], message) ? translations[locale][message] : message;
   return translated.replace(/\{(\w+)\}/g, (token, key) => values[key] ?? token);
+}
+
+function translateIndexingError(message) {
+  const timeout = /^OCR timed out on page (\d+)\.$/.exec(message);
+  if (timeout) return t("OCR timed out on page {page}.", { page: timeout[1] });
+
+  const failure = /^OCR failed on page (\d+)\. Check the PDF and Tesseract language data \((.*)\)\.$/.exec(message);
+  if (failure) {
+    return t("OCR failed on page {page}. Check the PDF and Tesseract language data ({languages}).", {
+      page: failure[1], languages: failure[2],
+    });
+  }
+  return t(message);
 }
 
 // Capture only the original HTML. User names, document text, and AI answers
