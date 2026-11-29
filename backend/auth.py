@@ -4,7 +4,6 @@ from datetime import datetime, timedelta, timezone
 from functools import cache
 from hashlib import sha256
 from secrets import token_urlsafe
-from time import sleep
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -13,6 +12,7 @@ from pydantic import BaseModel, SecretStr
 from sqlalchemy import delete, func, select
 
 import audit
+import login_throttle
 from models import Session, User
 from storage import database
 
@@ -78,38 +78,49 @@ def require_user(request: Request) -> CurrentUser:
     raise HTTPException(401, "Sign in required.")
 
 
+def verify_password(account, password):
+    if not 1 <= len(password) <= MAX_PASSWORD_LENGTH:
+        return False
+    try:
+        return PASSWORD_HASHER.verify(account["password_hash"] if account else dummy_hash(), password)
+    except (VerificationError, InvalidHashError):
+        return False
+
+
 @router.post("/login")
 def login(credentials: Login, request: Request, response: Response) -> CurrentUser:
-    password = credentials.password.get_secret_value()
+    email = normalize_email(credentials.email)
+    ip = request.client.host if request.client else None
+    token = None
     with database() as db:
-        account = db.execute(
-            select(User.id, User.email, User.name, User.role, User.is_active, User.password_hash)
-            .where(User.email == normalize_email(credentials.email))
-        ).mappings().one_or_none()
+        buckets, now = login_throttle.lock_buckets(db, email, ip)
+        if any(bucket.failures >= login_throttle.FAILURE_LIMIT for bucket in buckets):
+            audit.record(db, "login_failure", detail="throttled")
+        else:
+            account = db.execute(
+                select(User.id, User.email, User.name, User.role, User.is_active, User.password_hash)
+                .where(User.email == email)
+            ).mappings().one_or_none()
 
-    valid = False
-    if 1 <= len(password) <= MAX_PASSWORD_LENGTH:
-        try:
-            valid = PASSWORD_HASHER.verify(account["password_hash"] if account else dummy_hash(), password)
-        except (VerificationError, InvalidHashError):
-            pass
-    if not valid or not account or not account["is_active"]:
-        with database() as db:
-            audit.record(db, "login_failure", user_id=account["id"] if account else None)
-        # Slow repeated guesses without keeping a database transaction open.
-        sleep(0.25)
+            if verify_password(account, credentials.password.get_secret_value()) and account and account["is_active"]:
+                token = token_urlsafe(32)
+                previous = request.cookies.get(SESSION_COOKIE)
+                if previous:
+                    db.execute(delete(Session).where(Session.token_hash == token_hash(previous)))
+                db.add(Session(
+                    user_id=account["id"], token_hash=token_hash(token),
+                    expires_at=datetime.now(timezone.utc) + timedelta(seconds=SESSION_SECONDS),
+                ))
+                for bucket in buckets:
+                    bucket.failures = 0
+                audit.record(db, "login_success", user_id=account["id"])
+            else:
+                login_throttle.record_failure(buckets, now)
+                audit.record(db, "login_failure", user_id=account["id"] if account else None)
+
+    # Commit failures and their audit entries before returning the generic error.
+    if token is None:
         raise HTTPException(401, "Invalid email or password.")
-
-    token = token_urlsafe(32)
-    with database() as db:
-        previous = request.cookies.get(SESSION_COOKIE)
-        if previous:
-            db.execute(delete(Session).where(Session.token_hash == token_hash(previous)))
-        db.add(Session(
-            user_id=account["id"], token_hash=token_hash(token),
-            expires_at=datetime.now(timezone.utc) + timedelta(seconds=SESSION_SECONDS),
-        ))
-        audit.record(db, "login_success", user_id=account["id"])
     response.set_cookie(
         SESSION_COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="lax",
         secure=request.url.scheme == "https",

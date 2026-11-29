@@ -28,8 +28,9 @@ class TemporaryDatabaseTests(unittest.TestCase):
                 self.assertEqual(connection.scalar(text("SELECT count(*) FROM documents")), 0)
                 self.assertEqual(connection.scalar(text("SELECT count(*) FROM passages")), 0)
                 self.assertEqual(connection.scalar(text("SELECT count(*) FROM audit_log")), 0)
+                self.assertEqual(connection.scalar(text("SELECT count(*) FROM login_throttle")), 0)
                 self.assertEqual(connection.scalar(text("SELECT version_num FROM alembic_version")),
-                                 "0005_passage_full_text")
+                                 "0006_login_throttle")
         self.assert_database_removed(url.database)
         self.assertEqual(database_url().database, regular_database)
 
