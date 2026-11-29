@@ -7,7 +7,7 @@ from warnings import catch_warnings, simplefilter
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
-from auth import hash_password, validate_email
+from auth import hash_password, purge_expired_sessions, validate_email
 from models import User
 from storage import database
 
@@ -37,7 +37,14 @@ def main() -> None:
     admin = commands.add_parser("create-admin", help="Create the first admin account")
     admin.add_argument("--email", required=True)
     admin.add_argument("--name", required=True)
+    commands.add_parser("purge-sessions", help="Delete expired login sessions")
     args = parser.parse_args()
+
+    if args.command == "purge-sessions":
+        with database() as db:
+            removed = purge_expired_sessions(db)
+        print(f"Deleted expired sessions: {removed}.")
+        return
 
     try:
         with catch_warnings():

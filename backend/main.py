@@ -6,9 +6,10 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi_offline import FastAPIOffline
 from pydantic import BaseModel, StringConstraints
 from pypdf.errors import PyPdfError
 
@@ -46,11 +47,33 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Intelligent Document Management System", lifespan=lifespan)
+app = FastAPIOffline(
+    title="Intelligent Document Management System", lifespan=lifespan, redoc_url=None,
+    swagger_ui_parameters={"validatorUrl": None},
+)
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(dossier_router)
 app.mount("/static", FrontendFiles(directory=FRONTEND), name="static")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    policy = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    # The locally served API documentation uses scripts or styles embedded in its HTML.
+    if request.url.path in {"/docs", "/docs/oauth2-redirect"}:
+        policy += "; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    response.headers["Content-Security-Policy"] = policy
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.get("/redoc", include_in_schema=False)
+def redirect_redoc():
+    return RedirectResponse("/docs")
 
 
 class Query(BaseModel):

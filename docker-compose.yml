@@ -9,6 +9,34 @@ services:
       - "127.0.0.1:${IDMS_DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "idms", "-d", "idms"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    build: .
+    # Host networking keeps the app, PostgreSQL port and Ollama on loopback.
+    network_mode: host
+    user: "${IDMS_UID:-1000}:${IDMS_GID:-1000}"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      IDMS_DB_PASSWORD: ${IDMS_DB_PASSWORD:?Set IDMS_DB_PASSWORD in .env or your shell}
+      IDMS_DB_PORT: ${IDMS_DB_PORT:-5432}
+      IDMS_OCR_LANG: ${IDMS_OCR_LANG:-eng+fra}
+      IDMS_OLLAMA_URL: ${IDMS_OLLAMA_URL:-http://127.0.0.1:11434}
+      IDMS_EMBED_MODEL: ${IDMS_EMBED_MODEL:-embeddinggemma:latest}
+      IDMS_CHAT_MODEL: ${IDMS_CHAT_MODEL:-qwen3:4b-instruct}
+    volumes:
+      - type: bind
+        source: ./data
+        target: /app/data
+        bind:
+          create_host_path: false
+          selinux: z
 
 volumes:
   postgres_data:

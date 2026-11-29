@@ -1,0 +1,8 @@
+*
+!backend/
+!backend/**
+!frontend/
+!frontend/**
+backend/.venv/
+**/__pycache__/
+**/.env*

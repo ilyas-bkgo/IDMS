@@ -87,6 +87,10 @@ def verify_password(account, password):
         return False
 
 
+def purge_expired_sessions(db) -> int:
+    return db.execute(delete(Session).where(Session.expires_at <= func.now())).rowcount
+
+
 @router.post("/login")
 def login(credentials: Login, request: Request, response: Response) -> CurrentUser:
     email = normalize_email(credentials.email)
@@ -94,6 +98,7 @@ def login(credentials: Login, request: Request, response: Response) -> CurrentUs
     token = None
     with database() as db:
         buckets, now = login_throttle.lock_buckets(db, email, ip)
+        purge_expired_sessions(db)
         if any(bucket.failures >= login_throttle.FAILURE_LIMIT for bucket in buckets):
             audit.record(db, "login_failure", detail="throttled")
         else:

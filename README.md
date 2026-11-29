@@ -70,6 +70,27 @@ backend/.venv/bin/python -m uvicorn --app-dir backend main:app --host 127.0.0.1 
 
 Open the [document library](http://127.0.0.1:8000) and sign in. The [interactive API docs](http://127.0.0.1:8000/docs) are also available. The `ollama-local-rag` service name is specific to this machine. On another machine, start Ollama and install `embeddinggemma:latest` and `qwen3:4b-instruct`.
 
+The API docs serve Swagger assets locally. Links to `/redoc` open the same local documentation at `/docs`.
+
+### Run the app in Docker
+
+With `.env` configured and Ollama running on the host, stop any local Uvicorn process using port 8000. From the project root:
+
+```bash
+mkdir -p data
+docker compose up --build app
+```
+
+The app applies migrations on startup and reuses the PostgreSQL volume and `data/pdfs/` directory. Host networking lets the app reach Ollama at `127.0.0.1:11434`. The app listens on `127.0.0.1:8000`, and the database port is published on loopback. On Docker Desktop, enable host networking first. If your data directory is owned by a UID or GID other than 1000, set `IDMS_UID` and `IDMS_GID` in `.env` to match. [Docker host networking](https://docs.docker.com/engine/network/drivers/host/)
+
+For a fresh database, create the first admin from a second terminal with `docker compose exec app python backend/manage.py create-admin --email admin@example.com --name "Local Admin"`.
+
+### Session cleanup
+
+Login attempts delete expired sessions automatically. To clean them up manually, run `backend/.venv/bin/python backend/manage.py purge-sessions`, or `docker compose exec app python backend/manage.py purge-sessions` for the containerized app.
+
+### OCR language packs
+
 For scanned PDFs on Fedora, install Poppler and Tesseract with the English and French language packs:
 
 ```bash
