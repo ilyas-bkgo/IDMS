@@ -40,33 +40,47 @@ def initialize():
         db.execute(select(Document.id).limit(0))
 
 
-def save_document(
-    document_id, name, page_count, ocr_pages, passages, vectors, *, user, department_id, confidentiality,
-    dossier_id=None,
-):
+def create_document(document_id, name, *, user, department_id, confidentiality, dossier_id=None):
     with database() as db:
         db.add(Document(
-            id=document_id, name=name, pages=page_count,
-            ocr_pages=json.dumps(ocr_pages), embedding_model=EMBED_MODEL,
+            id=document_id, name=name, pages=0, ocr_pages="[]", embedding_model=EMBED_MODEL,
             department_id=department_id, confidentiality=confidentiality, uploaded_by=user.id,
-            dossier_id=dossier_id,
+            dossier_id=dossier_id, status="processing",
         ))
-        db.flush()
+        audit.record(db, "document_upload", user_id=user.id, document_id=document_id, dossier_id=dossier_id)
+
+
+def finish_indexing(document_id, page_count, ocr_pages, passages, vectors):
+    with database() as db:
+        document = db.get(Document, document_id, with_for_update=True)
+        # A deleted document must not be recreated by a task already in flight.
+        if document is None or document.status != "processing":
+            return
         rows = [
             {"document_id": document_id, "page": page, "text": text, "vector": vector}
             for (page, text), vector in zip(passages, vectors, strict=True)
         ]
         if rows:
             db.execute(insert(Passage), rows)
-        audit.record(db, "document_upload", user_id=user.id, document_id=document_id, dossier_id=dossier_id)
+        document.pages = page_count
+        document.ocr_pages = json.dumps(ocr_pages)
+        document.status = "ready"
 
 
-def list_documents(user, *, document_id=None):
+def fail_indexing(document_id, error):
+    with database() as db:
+        document = db.get(Document, document_id, with_for_update=True)
+        if document is not None and document.status == "processing":
+            document.status = "failed"
+            document.indexing_error = error
+
+
+def list_documents(user, *, document_id=None, ready_only=False):
     passage_count = (
         select(func.count(Passage.id)).where(Passage.document_id == Document.id).scalar_subquery()
     )
     statement = select(
-        Document.id, Document.name, Document.pages, Document.ocr_pages,
+        Document.id, Document.name, Document.pages, Document.ocr_pages, Document.status, Document.indexing_error,
         Document.department_id, Document.confidentiality, Document.dossier_id,
         select(Department.name).where(Department.id == Document.department_id)
         .scalar_subquery().label("department_name"),
@@ -77,6 +91,8 @@ def list_documents(user, *, document_id=None):
     )
     if document_id is not None:
         statement = statement.where(Document.id == document_id)
+    if ready_only:
+        statement = statement.where(Document.status == "ready")
     with database() as db:
         return [
             dict(row) | {"ocr_pages": json.loads(row["ocr_pages"])}
@@ -84,14 +100,17 @@ def list_documents(user, *, document_id=None):
         ]
 
 
-def audit_read(action, user, document_id=None, *, detail=""):
+def audit_read(action, user, document_id=None, *, detail="", ready_only=False):
     """Log a read attempt after checking scoped document visibility in SQL."""
     with database() as db:
         dossier_id = name = None
         if document_id is not None:
-            row = db.execute(select(Document.name, Document.dossier_id).where(
+            statement = select(Document.name, Document.dossier_id).where(
                 Document.id == document_id, Document.id.in_(visible_documents(user)),
-            )).one_or_none()
+            )
+            if ready_only:
+                statement = statement.where(Document.status == "ready")
+            row = db.execute(statement).one_or_none()
             if row is None:
                 return None
             name, dossier_id = row
@@ -111,7 +130,7 @@ def _visible_passages(user, document_id):
     statement = (
         select(Passage.id, Passage.document_id, Document.name, Passage.page, Passage.text, Passage.vector)
         .join(Document)
-        .where(Passage.document_id.in_(visible_documents(user)))
+        .where(Passage.document_id.in_(visible_documents(user)), Document.status == "ready")
     )
     if document_id is not None:
         statement = statement.where(Passage.document_id == document_id)

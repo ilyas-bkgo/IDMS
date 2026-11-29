@@ -1,11 +1,12 @@
 """HTTP entry points for the local document library."""
 
 from contextlib import asynccontextmanager
+from logging import getLogger
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Response, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
@@ -29,6 +30,7 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_MODEL_PASSAGES = 5
 MODEL_EVIDENCE_BYTES = 6_000
 SignedInUser = Annotated[CurrentUser, Depends(require_user)]
+logger = getLogger(__name__)
 
 
 class FrontendFiles(StaticFiles):
@@ -80,9 +82,25 @@ def departments(user: SignedInUser):
     return storage.manageable_departments(user)
 
 
+def index_document(document_id: str, path: Path):
+    try:
+        pages, ocr_pages, passages = extract_passages(path)
+        vectors = ollama_client.embed([text for _, text in passages])
+        storage.finish_indexing(document_id, pages, ocr_pages, passages, vectors)
+    except DocumentError as error:
+        storage.fail_indexing(document_id, str(error))
+    except (PyPdfError, ValueError, EOFError):
+        storage.fail_indexing(document_id, "The PDF could not be read.")
+    except ollama_client.ModelError:
+        storage.fail_indexing(document_id, "The local embedding model could not index this PDF.")
+    except Exception as error:
+        logger.error("Indexing failed for %s (%s)", document_id, type(error).__name__)
+        storage.fail_indexing(document_id, "Indexing failed.")
+
+
 @app.post("/api/documents", status_code=201)
 def upload(
-    file: UploadFile, user: SignedInUser, department_id: int | None = None,
+    file: UploadFile, user: SignedInUser, background_tasks: BackgroundTasks, department_id: int | None = None,
     confidentiality: Confidentiality = "restricted", dossier_id: int | None = None,
 ):
     if dossier_id is not None:
@@ -101,7 +119,7 @@ def upload(
 
     document_id = uuid4().hex
     path = storage.FILES / f"{document_id}.pdf"
-    indexed = False
+    saved = False
     try:
         with path.open("xb") as target:
             size = 0
@@ -112,24 +130,17 @@ def upload(
                 if size > MAX_UPLOAD_BYTES:
                     raise HTTPException(413, "The PDF must be 20 MB or smaller.")
                 target.write(block)
-        try:
-            pages, ocr_pages, passages = extract_passages(path)
-        except (DocumentError, PyPdfError, ValueError, EOFError) as error:
-            raise HTTPException(422, str(error) or "The PDF could not be read.") from error
-
-        vectors = ollama_client.embed([text for _, text in passages])
-        storage.save_document(
-            document_id, name, pages, ocr_pages, passages, vectors,
+            if size == 0:
+                raise HTTPException(415, "The file does not have a PDF header.")
+        storage.create_document(
+            document_id, name,
             user=user, department_id=department_id, confidentiality=confidentiality, dossier_id=dossier_id,
         )
-        indexed = True
-        return {
-            "id": document_id, "name": name, "pages": pages,
-            "ocr_pages": ocr_pages, "passage_count": len(passages),
-        }
+        saved = True
+        background_tasks.add_task(index_document, document_id, path)
+        return {"id": document_id, "name": name, "status": "processing"}
     finally:
-        # Failed extraction or model calls should not leave a PDF in the library.
-        if not indexed:
+        if not saved:
             path.unlink(missing_ok=True)
 
 
@@ -170,7 +181,7 @@ def update_confidentiality(document_id: UUID, update: ConfidentialityUpdate, use
 
 def retrieve(query: Query, user: CurrentUser):
     document_id = query.document_id.hex if query.document_id else None
-    if not storage.list_documents(user):
+    if not storage.list_documents(user, ready_only=True):
         return []
     vector = ollama_client.embed([query.question])[0]
     return storage.rank_passages(vector, user, document_id, question=query.question)
@@ -191,7 +202,7 @@ def model_evidence(sources):
 
 def audit_query(action: str, query: Query, user: CurrentUser):
     document_id = query.document_id.hex if query.document_id else None
-    name = storage.audit_read(action, user, document_id, detail=query.question)
+    name = storage.audit_read(action, user, document_id, detail=query.question, ready_only=True)
     if document_id is not None and name is None:
         raise HTTPException(404, "Document not found.")
     return name

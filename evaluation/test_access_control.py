@@ -64,10 +64,11 @@ def library(monkeypatch, tmp_path, password_hash):
                 document_id = docs[name] = uuid4().hex
                 # Finance is deliberately closer to the query than every allowed passage.
                 vector = QUERY_VECTOR if name == "finance" else OTHER_VECTOR
-                storage.save_document(
-                    document_id, f"{name}.pdf", 1, [], [(1, f"{name} evidence")], [vector],
+                storage.create_document(
+                    document_id, f"{name}.pdf",
                     user=actor, department_id=department_id, confidentiality=level,
                 )
+                storage.finish_indexing(document_id, 1, [], [(1, f"{name} evidence")], [vector])
                 writer = PdfWriter()
                 writer.add_blank_page(width=612, height=792)
                 writer.write(storage.FILES / f"{document_id}.pdf")

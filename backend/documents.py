@@ -4,17 +4,27 @@ import os
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 from pypdf import PdfReader
 
 from inspect_pdf import chunk_page
+
+OCR_DOCUMENT_SECONDS = 120
 
 
 class DocumentError(Exception):
     """A document could not be indexed."""
 
 
-def ocr_page(path: Path, page: int) -> str:
+def ocr_timeout(deadline: float) -> float:
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise DocumentError("OCR exceeded the time limit for this PDF.")
+    return min(60, remaining)
+
+
+def ocr_page(path: Path, page: int, deadline: float) -> str:
     # OCR operates on pixels. Render just this page so the page number stays
     # the same and we don't redo extraction on pages with usable text.
     with TemporaryDirectory() as directory:
@@ -24,11 +34,11 @@ def ocr_page(path: Path, page: int) -> str:
             subprocess.run(
                 ["pdftoppm", "-f", str(page), "-l", str(page), "-r", "200",
                  "-png", "-singlefile", str(path), str(image)],
-                capture_output=True, check=True, timeout=60,
+                capture_output=True, check=True, timeout=ocr_timeout(deadline),
             )
             result = subprocess.run(
                 ["tesseract", str(image.with_suffix(".png")), "stdout", "-l", language],
-                capture_output=True, check=True, text=True, timeout=60,
+                capture_output=True, check=True, text=True, timeout=ocr_timeout(deadline),
             )
         except FileNotFoundError as error:
             raise DocumentError("Scanned PDFs require pdftoppm and Tesseract on PATH.") from error
@@ -37,11 +47,14 @@ def ocr_page(path: Path, page: int) -> str:
                 f"OCR failed on page {page}. Check the PDF and Tesseract language data ({language})."
             ) from error
         except subprocess.TimeoutExpired as error:
+            if monotonic() >= deadline:
+                raise DocumentError("OCR exceeded the time limit for this PDF.") from error
             raise DocumentError(f"OCR timed out on page {page}.") from error
         return result.stdout
 
 
 def extract_passages(path: Path) -> tuple[int, list[int], list[tuple[int, str]]]:
+    deadline = monotonic() + OCR_DOCUMENT_SECONDS
     with path.open("rb") as source:
         reader = PdfReader(source)
         if reader.is_encrypted:
@@ -57,7 +70,7 @@ def extract_passages(path: Path) -> tuple[int, list[int], list[tuple[int, str]]]
             # A truly empty page can be skipped. An image-only page needs OCR.
             # Inline images are also exposed through pypdf's page.images.
             if not text.strip() and len(page.images):
-                text = ocr_page(path, number)
+                text = ocr_page(path, number, deadline)
                 ocr_pages.append(number)
             passages.extend((number, chunk) for chunk in chunk_page(text))
 

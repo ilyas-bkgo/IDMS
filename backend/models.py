@@ -66,15 +66,17 @@ class DossierMember(Base):
 
 class Document(Base):
     __tablename__ = "documents"
-    __table_args__ = (CheckConstraint(
-        "confidentiality IN ('company', 'department', 'restricted')",
-        name="ck_documents_confidentiality",
-    ),)
+    __table_args__ = (
+        CheckConstraint("confidentiality IN ('company', 'department', 'restricted')", name="ck_documents_confidentiality"),
+        CheckConstraint("status IN ('processing', 'ready', 'failed')", name="ck_documents_status"),
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     name: Mapped[str] = mapped_column(Text)
     pages: Mapped[int] = mapped_column(Integer)
     ocr_pages: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10), server_default="ready")
+    indexing_error: Mapped[str | None] = mapped_column(Text)
     embedding_model: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("date_trunc('second', CURRENT_TIMESTAMP)")

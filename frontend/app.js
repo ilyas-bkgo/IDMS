@@ -110,6 +110,7 @@ function pdfLink(id, label, page) {
 
 function clearSession(message = "") {
   sessionVersion++;
+  clearTimeout(indexingPoll);
   closeAssistant();
   el("upload-panel").close();
   el("create-dossier-panel").close();
@@ -300,24 +301,58 @@ async function refreshDepartments() {
 }
 
 function setQueryButtons(busy = false) {
-  for (const button of el("query").querySelectorAll("button")) button.disabled = busy || !librarySize || !user;
+  for (const button of el("query").querySelectorAll("button")) button.disabled = busy || !el("query-loading").hidden || !librarySize || !user;
+}
+
+let indexingPoll;
+
+function watchIndexing() {
+  clearTimeout(indexingPoll);
+  if (!user || !libraryDocuments.some(doc => doc.status === "processing")) return;
+  const version = sessionVersion;
+  indexingPoll = setTimeout(async () => {
+    const previous = libraryDocuments;
+    try {
+      const docs = await api("/api/documents");
+      if (libraryDocuments === previous && JSON.stringify(docs) !== JSON.stringify(previous)) {
+        renderLibrary(docs, false);
+        if (!el("dossiers-view").hidden) await renderDossiers();
+      }
+    } catch (error) {
+      if (sessionVersion === version) report(error, "app-status");
+    } finally {
+      if (sessionVersion === version) watchIndexing();
+    }
+  }, 2000);
+}
+
+function documentIndexingStatus(doc) {
+  if (doc.status === "processing") return t("Indexing…");
+  if (doc.status === "failed") {
+    return doc.indexing_error ? t("Indexing failed: {error}", { error: t(doc.indexing_error) }) : t("Indexing failed.");
+  }
+  return "";
 }
 
 async function refreshLibrary() {
-  const docs = await loadPanel("library-panel", () => api("/api/documents"));
+  renderLibrary(await loadPanel("library-panel", () => api("/api/documents")));
+  watchIndexing();
+}
+
+function renderLibrary(docs, animate = true) {
   libraryDocuments = docs;
-  librarySize = docs.length;
+  librarySize = docs.filter(doc => doc.status === "ready").length;
   const selected = el("scope").value;
   el("scope").replaceChildren(new Option(t("All visible documents"), ""));
   el("documents").replaceChildren();
   el("document-count").textContent = String(docs.length);
   el("empty-library").hidden = docs.length !== 0;
   for (const doc of docs) {
-    el("scope").add(new Option(doc.name, doc.id));
+    if (doc.status === "ready") el("scope").add(new Option(doc.name, doc.id));
     const item = node("tr");
     const name = node("th");
     name.scope = "row";
-    const detail = [t("{count} passages", { count: doc.passage_count }),
+    const detail = documentIndexingStatus(doc) || [t("{count} passages", { count: doc.passage_count }),
       doc.ocr_pages.length ? t("OCR on {count} pages", { count: doc.ocr_pages.length }) : null].filter(Boolean).join(" · ");
     const file = node("div", null, "file-cell");
     const mark = node("span", null, "file-mark");
@@ -330,7 +365,7 @@ async function refreshLibrary() {
     const accessLevel = doc.dossier_id ? "restricted" : doc.confidentiality;
     confidentiality.append(node("span", doc.dossier_id ? t("Dossier members") : t(levels[accessLevel]), `badge access-${accessLevel}`));
     const actions = node("td", null, "document-actions");
-    actions.append(askDocumentButton(doc));
+    if (doc.status === "ready") actions.append(askDocumentButton(doc));
     if (user.role === "admin" && !doc.dossier_id && doc.confidentiality === "restricted") {
       const access = node("button", t("Manage access"), "secondary row-action");
       access.type = "button";
@@ -339,12 +374,12 @@ async function refreshLibrary() {
       actions.append(access);
     }
     if (doc.can_manage) actions.append(documentControls(doc));
-    item.append(name, node("td", doc.department_name ?? "—"), confidentiality, node("td", String(doc.pages)), actions);
+    item.append(name, node("td", doc.department_name ?? "—"), confidentiality, node("td", doc.status === "ready" ? String(doc.pages) : "—"), actions);
     el("documents").append(item);
   }
-  if (docs.some(doc => doc.id === selected)) el("scope").value = selected;
+  if (docs.some(doc => doc.id === selected && doc.status === "ready")) el("scope").value = selected;
   setQueryButtons();
-  reveal(...el("documents").children, el("empty-library"));
+  if (animate) reveal(...el("documents").children, el("empty-library"));
 }
 
 function askDocumentButton(doc) {
@@ -512,13 +547,13 @@ onSubmit("upload", "upload-status", async (form, data) => {
     params.set("confidentiality", el("upload-confidentiality").value);
     if (department) params.set("department_id", department);
   }
-  el("upload-status").textContent = t("Extracting text and indexing passages…");
-  const doc = await api(`/api/documents?${params}`, { method: "POST", body: data });
+  el("upload-status").textContent = t("Uploading PDF…");
+  await api(`/api/documents?${params}`, { method: "POST", body: data });
   form.reset();
   await refreshLibrary();
   el("upload-panel").close();
   if (dossier) await refreshDossiers();
-  el(dossier ? "dossier-status" : "document-status").textContent = t("Indexed {count} passages.", { count: doc.passage_count });
+  el(dossier ? "dossier-status" : "document-status").textContent = t("PDF uploaded.");
 });
 
 onSubmit("register", "register-status", async (form, data) => {
@@ -799,8 +834,10 @@ async function renderDossiers(focusSelection = false) {
       const documentIcon = node("span", null, "file-mark");
       documentIcon.append(icon("brand"));
       const file = node("div", null, "matter-file-info");
-      file.append(pdfLink(doc.id, doc.name), node("small", t(doc.pages === 1 ? "{count} page" : "{count} pages", { count: doc.pages })));
-      item.append(documentIcon, file, askDocumentButton(doc));
+      const detail = documentIndexingStatus(doc) || t(doc.pages === 1 ? "{count} page" : "{count} pages", { count: doc.pages });
+      file.append(pdfLink(doc.id, doc.name), node("small", detail));
+      item.append(documentIcon, file);
+      if (doc.status === "ready") item.append(askDocumentButton(doc));
       list.append(item);
     }
     documents.append(list);

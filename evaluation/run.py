@@ -76,9 +76,14 @@ def run_cases(client, pdf_dir, scan, quick):
             result = client.post(
                 "/api/documents", files={"file": (path.name, file, "application/pdf")},
             ).raise_for_status().json()
-        print(json.dumps({"indexed": path.name, "ocr_pages": result["ocr_pages"],
-                          "passages": result["passage_count"]}, ensure_ascii=False), flush=True)
-        return result["id"], result["ocr_pages"]
+        # TestClient drains response background tasks before returning.
+        documents = client.get("/api/documents").raise_for_status().json()
+        document = next(row for row in documents if row["id"] == result["id"])
+        if document["status"] != "ready":
+            raise RuntimeError(f"Indexing {path.name} failed: {document['indexing_error']}")
+        print(json.dumps({"indexed": path.name, "ocr_pages": document["ocr_pages"],
+                          "passages": document["passage_count"]}, ensure_ascii=False), flush=True)
+        return document["id"], document["ocr_pages"]
 
     def query(endpoint, question, document_id=None):
         return client.post(

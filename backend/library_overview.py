@@ -126,7 +126,7 @@ def overview(question: str, document_id: str | None, user) -> dict | None:
     if not inventory and not (document_id and titles and counts):
         return None
 
-    documents = storage.list_documents(user, document_id=document_id)
+    documents = storage.list_documents(user, document_id=document_id, ready_only=True)
     sections = []
     sources = []
     if inventory:

@@ -168,13 +168,13 @@ PostgreSQL row-level security is future hardening. The current policy is enforce
 ### Indexing an upload
 
 ```text
-Upload PDF → save original → extract text per page (OCR for image-only pages)
-           → split into passages → embed passages → store metadata and vectors in PostgreSQL
+Upload PDF → save original and mark processing → return to the browser
+Background task → extract text or run OCR → split and embed passages → mark ready
 ```
 
 A passage stays within one PDF page so the app can cite that page directly. The page number is its position in the PDF viewer, starting at 1. Word-based splitting is easy to inspect, but it can cut sentences in half and collapse table formatting. Each passage stores the document ID, page number, text, and vector. The database also records which embedding model produced the vectors.
 
-The original PDFs live in `data/pdfs/` under generated IDs. PostgreSQL stores their original names and the searchable index in the Compose volume. The app removes a file when indexing raises an error, and PostgreSQL rolls back incomplete writes.
+The original PDFs live in `data/pdfs/` under generated IDs. The library and dossier views refresh while indexing is in progress. The OCR subprocesses share a two-minute deadline per PDF. If indexing fails, the app keeps the original and shows the error. Search and Q&A use ready documents only. The indexing task runs inside FastAPI, so an abrupt server exit can leave a PDF marked as processing. Delete and re-upload it to retry.
 
 ### Searching and asking
 
