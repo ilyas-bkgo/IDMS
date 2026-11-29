@@ -263,3 +263,63 @@ def test_manager_can_upload_delete_and_change_confidentiality_in_own_department(
     assert manager.delete(path).status_code == 204
     assert manager.get(f"{path}/pdf").status_code == 404
     assert not (storage.FILES / f"{document_id}.pdf").exists()
+
+
+def test_admin_can_grant_and_revoke_restricted_document_access(library):
+    docs, user_ids, sign_in, sent = library
+    admin, employee = sign_in("admin"), sign_in("peer")
+    document_id = docs["restricted"]
+    access = f"/api/admin/documents/{document_id}/access"
+    grant = f"{access}/{user_ids['peer']}"
+    pdf = f"/api/documents/{document_id}/pdf"
+    scoped_query = {"question": "Find evidence", "document_id": document_id}
+
+    def visible():
+        listed = employee.get("/api/documents").json()
+        ranked = employee.post("/api/search", json={"question": "Find evidence"}).json()["sources"]
+        return (
+            document_id in {row["id"] for row in listed},
+            document_id in {row["document_id"] for row in ranked},
+        )
+
+    assert employee.get(access).status_code == 403
+    assert employee.put(grant).status_code == 403
+    assert employee.delete(grant).status_code == 403
+    assert admin.put(f"/api/admin/documents/{docs['company']}/access/{user_ids['peer']}").status_code == 409
+    assert visible() == (False, False)
+    assert employee.get(pdf).status_code == 404
+    assert employee.post("/api/ask", json=scoped_query).status_code == 404
+    assert not sent["evidence"]
+
+    assert admin.put(grant).status_code == 204
+    assert admin.put(grant).status_code == 204
+    assert {row["id"] for row in admin.get(access).json()} == {user_ids["alice"], user_ids["peer"]}
+    assert visible() == (True, True)
+    assert employee.get(pdf).status_code == 200
+    answer = employee.post("/api/ask", json=scoped_query)
+    assert answer.status_code == 200
+    assert [row["document_id"] for row in answer.json()["sources"]] == [document_id]
+    assert sent["evidence"] == [["restricted evidence"]]
+
+    assert admin.delete(grant).status_code == 204
+    assert [row["id"] for row in admin.get(access).json()] == [user_ids["alice"]]
+    assert visible() == (False, False)
+    assert employee.get(pdf).status_code == 404
+    assert employee.post("/api/ask", json=scoped_query).status_code == 404
+    assert sent["evidence"] == [["restricted evidence"]]
+
+
+def test_confidentiality_question_uses_visible_document_metadata(library):
+    docs, _, sign_in, sent = library
+    employee = sign_in("alice")
+    question = "is this document accessible to the whole company or department or restricted"
+
+    for name, label in (("company", "Company-wide"), ("sales", "Department only"), ("restricted", "Restricted")):
+        response = employee.post("/api/ask", json={"question": question, "document_id": docs[name]})
+        assert response.status_code == 200
+        assert response.json()["answer"].startswith(label)
+        assert response.json()["sources"] == []
+
+    forbidden = employee.post("/api/ask", json={"question": question, "document_id": docs["finance"]})
+    assert forbidden.status_code == 404
+    assert not sent["embedding"] and not sent["evidence"]

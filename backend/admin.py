@@ -1,6 +1,7 @@
 """Account and department operations available to authenticated admins."""
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, SecretStr, StringConstraints
@@ -8,7 +9,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from auth import CurrentUser, hash_password, require_user, validate_email
-from models import Department, Session, User, UserDepartment
+from models import Department, Document, RestrictedAccess, Session, User, UserDepartment
 from permissions import Role, is_admin
 from storage import database
 
@@ -152,4 +153,55 @@ def assign_department(user_id: int, department_id: int) -> Response:
             insert(UserDepartment).values(user_id=user_id, department_id=department_id)
             .on_conflict_do_nothing(index_elements=[UserDepartment.user_id, UserDepartment.department_id])
         )
+    return Response(status_code=204)
+
+
+def _require_restricted_document(db, document_id: UUID, *, for_update=False) -> None:
+    statement = select(Document.confidentiality, Document.dossier_id).where(Document.id == document_id.hex)
+    if for_update:
+        statement = statement.with_for_update()
+    document = db.execute(statement).one_or_none()
+    if document is None:
+        raise HTTPException(404, "Document not found.")
+    if document.confidentiality != "restricted" or document.dossier_id is not None:
+        raise HTTPException(409, "Named access is available for standalone restricted documents.")
+
+
+@router.get("/documents/{document_id}/access")
+def list_restricted_access(document_id: UUID) -> list[UserRecord]:
+    with database() as db:
+        _require_restricted_document(db, document_id)
+        users = db.execute(
+            select(User.id, User.email, User.name, User.role, User.is_active)
+            .join(RestrictedAccess, RestrictedAccess.user_id == User.id)
+            .where(RestrictedAccess.document_id == document_id.hex)
+            .order_by(User.name, User.id)
+        ).mappings()
+        return [UserRecord.model_validate(user) for user in users]
+
+
+@router.put("/documents/{document_id}/access/{user_id}", status_code=204)
+def grant_restricted_access(document_id: UUID, user_id: int) -> Response:
+    with database() as db:
+        # Serialize grants with deletion and confidentiality changes.
+        _require_restricted_document(db, document_id, for_update=True)
+        user = db.get(User, user_id)
+        if user is None:
+            raise HTTPException(404, "User not found.")
+        if not user.is_active or is_admin(user):
+            raise HTTPException(409, "Select an active non-admin user.")
+        db.execute(
+            insert(RestrictedAccess).values(document_id=document_id.hex, user_id=user_id)
+            .on_conflict_do_nothing(index_elements=[RestrictedAccess.document_id, RestrictedAccess.user_id])
+        )
+    return Response(status_code=204)
+
+
+@router.delete("/documents/{document_id}/access/{user_id}", status_code=204)
+def revoke_restricted_access(document_id: UUID, user_id: int) -> Response:
+    with database() as db:
+        _require_restricted_document(db, document_id, for_update=True)
+        db.execute(delete(RestrictedAccess).where(
+            RestrictedAccess.document_id == document_id.hex, RestrictedAccess.user_id == user_id,
+        ))
     return Response(status_code=204)

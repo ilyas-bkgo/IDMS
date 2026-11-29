@@ -67,3 +67,26 @@ def test_dossier_questions_share_the_workspace_access_rules(library):
     assert ask(admin, "À qui j’ai affecté le dossier CNT-001 ?") == "alice"
     assert "réservée" in ask(employee, "Qui est affecté au dossier CNT-001 ?")
     assert not sent
+
+
+def test_dossier_pdf_access_answer_and_named_sharing_follow_dossier_rules(library):
+    docs, users, sign_in, _ = library
+    with storage.database() as db:
+        department_id = db.scalar(select(Department.id).where(Department.name == "Sales"))
+        dossier = Dossier(reference="CNT-001", title="Dossier fictif",
+                          department_id=department_id, created_by=users["admin"])
+        db.add(dossier)
+        db.flush()
+        for label in ("company", "restricted"):
+            document = db.get(Document, docs[label])
+            document.dossier_id = dossier.id
+            document.department_id = department_id
+    admin = sign_in("admin")
+    result = admin.post("/api/ask", json={
+        "question": "Who can open this PDF?", "document_id": docs["company"],
+    })
+    assert result.status_code == 200
+    assert result.json()["answer"].startswith("Dossier access.")
+    sharing = f'/api/admin/documents/{docs["restricted"]}/access'
+    assert admin.get(sharing).status_code == 409
+    assert admin.put(f'{sharing}/{users["alice"]}').status_code == 409
