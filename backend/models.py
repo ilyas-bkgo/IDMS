@@ -1,9 +1,9 @@
-"""PostgreSQL schema for document metadata and extracted passages."""
+"""PostgreSQL schema for documents, passages, and access control."""
 
 from datetime import datetime
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, Integer, Text, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Integer, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Existing EmbeddingGemma vectors have 768 components.
@@ -14,8 +14,42 @@ class Base(DeclarativeBase):
     pass
 
 
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint(
+        "role IN ('admin', 'manager', 'employee')", name="ck_users_role",
+    ),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    email: Mapped[str] = mapped_column(Text, unique=True)
+    name: Mapped[str] = mapped_column(Text)
+    password_hash: Mapped[str] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("CURRENT_TIMESTAMP"))
+
+
+class Department(Base):
+    __tablename__ = "departments"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(Text, unique=True)
+
+
+class UserDepartment(Base):
+    __tablename__ = "user_departments"
+
+    # Each employee can belong to more than one department, once per pair.
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"), primary_key=True)
+
+
 class Document(Base):
     __tablename__ = "documents"
+    __table_args__ = (CheckConstraint(
+        "confidentiality IN ('company', 'department', 'restricted')",
+        name="ck_documents_confidentiality",
+    ),)
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     name: Mapped[str] = mapped_column(Text)
@@ -27,6 +61,10 @@ class Document(Base):
     )
     # SQLite used rowid to break ties between uploads in the same second.
     insertion_order: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id", name="fk_documents_department"))
+    # An upload without an explicit access level should remain private.
+    confidentiality: Mapped[str] = mapped_column(Text, server_default=text("'restricted'"))
+    uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", name="fk_documents_uploader"))
 
 
 class Passage(Base):
@@ -38,3 +76,20 @@ class Passage(Base):
     page: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
     vector: Mapped[list[float]] = mapped_column(VECTOR(EMBEDDING_DIMENSIONS))
+
+
+class RestrictedAccess(Base):
+    __tablename__ = "restricted_access"
+
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+
+
+class Session(Base):
+    __tablename__ = "sessions"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    token_hash: Mapped[str] = mapped_column(Text, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("CURRENT_TIMESTAMP"))
