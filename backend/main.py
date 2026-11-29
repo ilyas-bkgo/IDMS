@@ -13,6 +13,7 @@ from pypdf.errors import PyPdfError
 
 import ollama_client
 import storage
+from auth import router as auth_router
 from documents import DocumentError, extract_passages
 from library_overview import overview
 from question_count import count_questions
@@ -28,6 +29,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Intelligent Document Management System", lifespan=lifespan)
+app.include_router(auth_router)
 app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
 
 
