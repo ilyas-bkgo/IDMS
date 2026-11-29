@@ -40,12 +40,14 @@ def initialize():
 
 def save_document(
     document_id, name, page_count, ocr_pages, passages, vectors, *, user, department_id, confidentiality,
+    dossier_id=None,
 ):
     with database() as db:
         db.add(Document(
             id=document_id, name=name, pages=page_count,
             ocr_pages=json.dumps(ocr_pages), embedding_model=EMBED_MODEL,
             department_id=department_id, confidentiality=confidentiality, uploaded_by=user.id,
+            dossier_id=dossier_id,
         ))
         db.flush()
         rows = [

@@ -17,6 +17,8 @@ from admin import router as admin_router
 from auth import CurrentUser, require_user
 from auth import router as auth_router
 from documents import DocumentError, extract_passages
+from dossiers import dossier_upload_department
+from dossiers import router as dossier_router
 from library_overview import overview
 from permissions import Confidentiality
 from question_count import count_questions
@@ -42,6 +44,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Intelligent Document Management System", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(dossier_router)
 app.mount("/static", FrontendFiles(directory=FRONTEND), name="static")
 
 
@@ -77,9 +80,14 @@ def departments(user: SignedInUser):
 @app.post("/api/documents", status_code=201)
 def upload(
     file: UploadFile, user: SignedInUser, department_id: int | None = None,
-    confidentiality: Confidentiality = "restricted",
+    confidentiality: Confidentiality = "restricted", dossier_id: int | None = None,
 ):
-    if not storage.can_upload_to(user, department_id):
+    if dossier_id is not None:
+        case_department = dossier_upload_department(dossier_id, user)
+        if department_id is not None and department_id != case_department:
+            raise HTTPException(422, "The upload department must match the dossier department.")
+        department_id = case_department
+    elif not storage.can_upload_to(user, department_id):
         raise HTTPException(403, "You cannot upload to this department.")
     if confidentiality == "department" and department_id is None:
         raise HTTPException(422, "Department confidentiality requires a department.")
@@ -109,7 +117,7 @@ def upload(
         vectors = ollama_client.embed([text for _, text in passages])
         storage.save_document(
             document_id, name, pages, ocr_pages, passages, vectors,
-            user=user, department_id=department_id, confidentiality=confidentiality,
+            user=user, department_id=department_id, confidentiality=confidentiality, dossier_id=dossier_id,
         )
         indexed = True
         return {
