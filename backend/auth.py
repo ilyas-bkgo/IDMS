@@ -8,7 +8,7 @@ from secrets import token_urlsafe
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, ConfigDict, SecretStr
 from sqlalchemy import delete, func, select
 
 import audit
@@ -20,12 +20,20 @@ router = APIRouter(prefix="/api")
 SESSION_COOKIE = "idms_session"
 SESSION_SECONDS = 8 * 60 * 60
 MAX_PASSWORD_LENGTH = 1024
+MIN_NEW_PASSWORD_LENGTH = 10
 PASSWORD_HASHER = PasswordHasher()
 
 
 class Login(BaseModel):
     email: str
     password: SecretStr
+
+
+class PasswordChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: SecretStr
+    new_password: SecretStr
 
 
 class CurrentUser(BaseModel):
@@ -82,11 +90,11 @@ def require_user(request: Request) -> CurrentUser:
     raise HTTPException(401, "Sign in required.")
 
 
-def verify_password(account, password):
+def verify_password(password: str, encoded: str | None) -> bool:
     if not 1 <= len(password) <= MAX_PASSWORD_LENGTH:
         return False
     try:
-        return PASSWORD_HASHER.verify(account["password_hash"] if account else dummy_hash(), password)
+        return PASSWORD_HASHER.verify(encoded if encoded is not None else dummy_hash(), password)
     except (VerificationError, InvalidHashError):
         return False
 
@@ -111,7 +119,8 @@ def login(credentials: Login, request: Request, response: Response) -> CurrentUs
                 .where(User.email == email)
             ).mappings().one_or_none()
 
-            if verify_password(account, credentials.password.get_secret_value()) and account and account["is_active"]:
+            encoded = account["password_hash"] if account else None
+            if verify_password(credentials.password.get_secret_value(), encoded) and account and account["is_active"]:
                 token = token_urlsafe(32)
                 previous = request.cookies.get(SESSION_COOKIE)
                 if previous:
@@ -163,3 +172,38 @@ def me(response: Response, user: CurrentUser = Depends(require_user)) -> Account
             .order_by(Department.name, Department.id)
         ))
     return AccountProfile(**user.model_dump(), departments=departments)
+
+
+@router.post("/account/password", status_code=204)
+def change_password(change: PasswordChange, request: Request, user: CurrentUser = Depends(require_user)) -> Response:
+    current = change.current_password.get_secret_value()
+    new = change.new_password.get_secret_value()
+    session_hash = token_hash(request.cookies[SESSION_COOKIE])
+    with database() as db:
+        # Use the same email bucket as login and serialize password changes for this user.
+        (bucket,), now = login_throttle.lock_buckets(db, user.email, None)
+        account = db.scalar(select(User).where(User.id == user.id, User.is_active).with_for_update())
+        session_id = db.scalar(select(Session.id).where(
+            Session.user_id == user.id, Session.token_hash == session_hash, Session.expires_at > func.now(),
+        ).with_for_update())
+        if account is None or session_id is None:
+            raise HTTPException(401, "Sign in required.")
+
+        verified = bucket.failures < login_throttle.FAILURE_LIMIT and verify_password(current, account.password_hash)
+        if verified:
+            if len(new) < MIN_NEW_PASSWORD_LENGTH:
+                raise HTTPException(422, f"New password must be at least {MIN_NEW_PASSWORD_LENGTH} characters.")
+            if len(new) > MAX_PASSWORD_LENGTH:
+                raise HTTPException(422, f"New password must be at most {MAX_PASSWORD_LENGTH} characters.")
+            if new == current:
+                raise HTTPException(422, "New password must differ from your current password.")
+            account.password_hash = hash_password(new)
+            db.execute(delete(Session).where(Session.user_id == user.id, Session.id != session_id))
+            audit.record(db, "password_changed", user_id=user.id)
+        elif bucket.failures < login_throttle.FAILURE_LIMIT:
+            login_throttle.record_failure([bucket], now)
+
+    # Let the transaction commit the failure counter before returning the error.
+    if not verified:
+        raise HTTPException(401, "Invalid email or password.")
+    return Response(status_code=204)

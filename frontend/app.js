@@ -79,12 +79,12 @@ async function api(path, options, resetOnUnauthorized = true) {
   return body;
 }
 
-function send(path, method, body) {
+function send(path, method, body, resetOnUnauthorized = true) {
   return api(path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  });
+  }, resetOnUnauthorized);
 }
 
 function report(error, target) {
@@ -135,6 +135,8 @@ function clearSession(message = "") {
   el("submitted-question").textContent = "";
   for (const id of ["documents", "users", "departments", "results"]) el(id).replaceChildren();
   for (const id of ["query", "upload", "login", "register", "department"]) el(id).reset();
+  resetPasswordForm();
+  el("password-settings").open = false;
   el("answer").querySelector("p").textContent = "";
   el("account-name").textContent = "";
   for (const id of ["profile-name", "profile-email", "profile-role", "profile-departments"]) el(id).textContent = "";
@@ -532,7 +534,7 @@ function onSubmit(formId, statusId, work) {
   el(formId).addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    const button = form.querySelector("button");
+    const button = event.submitter ?? form.querySelector('button:not([type]), button[type="submit"]');
     setButtonBusy(button, true);
     el(statusId).textContent = "";
     try {
@@ -544,6 +546,53 @@ function onSubmit(formId, statusId, work) {
     }
   });
 }
+
+const passwordToggles = el("password-form").querySelectorAll("button[aria-controls]");
+
+function labelPasswordToggle(button) {
+  const field = el(button.getAttribute("aria-controls"));
+  const shown = field.type === "text";
+  const fieldLabel = field.labels[0].textContent;
+  button.textContent = t(shown ? "Hide" : "Show");
+  button.setAttribute("aria-label", t(shown ? "Hide field: {field}" : "Show field: {field}", { field: fieldLabel }));
+}
+
+for (const button of passwordToggles) {
+  button.addEventListener("click", () => {
+    const field = el(button.getAttribute("aria-controls"));
+    field.type = field.type === "password" ? "text" : "password";
+    labelPasswordToggle(button);
+  });
+  labelPasswordToggle(button);
+}
+
+function resetPasswordForm() {
+  el("password-form").reset();
+  for (const button of passwordToggles) {
+    el(button.getAttribute("aria-controls")).type = "password";
+    labelPasswordToggle(button);
+  }
+}
+
+onSubmit("password-form", "password-status", async (_form, data) => {
+  const { current_password, new_password, confirmation } = Object.fromEntries(data);
+  if (new_password !== confirmation) {
+    el("password-status").textContent = t("New passwords do not match.");
+    el("confirm-password").focus();
+    return;
+  }
+  try {
+    await send("/api/account/password", "POST", { current_password, new_password }, false);
+  } catch (error) {
+    if (error.status === 401 && error.message === "Sign in required.") {
+      clearSession(t("Your session expired. Sign in again."));
+      return;
+    }
+    throw error;
+  }
+  resetPasswordForm();
+  el("password-status").textContent = t("Password changed. Other sessions were signed out.");
+});
 
 onSubmit("grant-access", "access-status", async () => {
   await changeAccess(accessDocument, el("access-user").value, "PUT");
@@ -762,6 +811,7 @@ el("language").addEventListener("change", event => {
   applyLanguage(event.currentTarget.value);
   localStorage.setItem("idms-language", locale);
   applyTheme(theme.getAttribute("aria-checked") === "true");
+  for (const button of passwordToggles) labelPasswordToggle(button);
   if (user) renderAccount();
 });
 

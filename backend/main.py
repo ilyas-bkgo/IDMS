@@ -7,6 +7,8 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi_offline import FastAPIOffline
@@ -88,6 +90,14 @@ class ConfidentialityUpdate(BaseModel):
 @app.exception_handler(ollama_client.ModelError)
 async def model_error(request, error):
     return JSONResponse({"detail": str(error)}, status_code=503)
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error(request: Request, error: RequestValidationError):
+    if request.url.path == "/api/account/password":
+        # Validation errors can include submitted values, including passwords.
+        return JSONResponse({"detail": "Invalid password change request."}, status_code=422)
+    return await request_validation_exception_handler(request, error)
 
 
 @app.get("/", include_in_schema=False)

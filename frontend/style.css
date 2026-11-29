@@ -413,6 +413,11 @@ button.settings-nav[aria-current] { box-shadow: inset 3px 0 0 var(--accent); }
 .account-details dt { color: var(--muted); font-weight: 650; }
 .account-details dd { margin: 0; overflow-wrap: anywhere; }
 .account-details dd[dir="ltr"] { text-align: match-parent; }
+.settings-account details { border-block-start: 1px solid var(--line); padding-block-start: 12px; }
+#password-form { max-inline-size: 450px; }
+.password-field { display: flex; align-items: stretch; gap: 8px; }
+.password-field button { margin: 0; flex: none; }
+#password-form .status { margin-block-start: 8px; }
 .settings-card p, .language-setting { margin: 0; }
 .settings-card .language-setting { display: block; }
 .settings-card select { margin-top: 5px; }
