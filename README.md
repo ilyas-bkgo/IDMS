@@ -1,6 +1,6 @@
 # Intelligent Document Management System
 
-A local PDF library for a PFE project. Signed-in users can find passages by meaning, ask questions, and open citations for documents they have permission to read.
+A local document library for a small law firm, built as a PFE project. Users can organize PDFs into dossiers, find passages by meaning or keywords, and ask questions with page citations. FastAPI serves the interface, PostgreSQL 17 with pgvector stores the library and search index, and Ollama runs the models locally.
 
 ## Interface
 
@@ -54,7 +54,7 @@ Once PostgreSQL reports that it is accepting connections, create or update the s
 backend/.venv/bin/python -m alembic -c backend/alembic.ini upgrade head
 ```
 
-If you have an existing SQLite library, follow the import instructions below. Then create your first admin before signing in. Run this once and enter your password at the prompts:
+For a fresh database, create the first admin before signing in. Run this once and enter your password at the prompts:
 
 ```bash
 backend/.venv/bin/python backend/manage.py create-admin --email admin@example.com --name "Library Admin"
@@ -109,16 +109,6 @@ tesseract --list-langs
 
 Once `ara` appears in the list, add `IDMS_OCR_LANG=ara+fra+eng` to `.env` and restart FastAPI. Upload a fresh scan to try the new setting. PDFs indexed earlier keep their existing passages until they are indexed again.
 
-### Import an existing SQLite library
-
-With FastAPI stopped and the PostgreSQL schema migrated, run this once against an empty PostgreSQL library:
-
-```bash
-backend/.venv/bin/python backend/import_sqlite.py
-```
-
-The script reads `data/library.sqlite3` by default. Pass `--sqlite /path/to/library.sqlite3` for a different source file. Keep the original PDFs in `data/pdfs/` or the `pdfs/` directory under your configured `IDMS_DATA_DIR`. The importer preserves document IDs, page references, passage order, and embeddings. It leaves the SQLite file intact and refuses to write into a library that already has documents.
-
 ### Back up the library
 
 Stop FastAPI first so uploads cannot change the database and PDF files while you back them up. Keep PostgreSQL running. From the project root, back up both the index and the original files:
@@ -132,7 +122,7 @@ docker compose exec -T db pg_dump -U idms -d idms -Fc > "$backup_dir/library.dum
   printf 'Backup saved in %s\n' "$backup_dir"
 ```
 
-Keep the dump and PDF archive together and restrict access to both. The dump contains searchable passages, vectors, account records, and password and session hashes. The archive contains the originals needed to open citations. `pg_restore --list` checks that the dump's archive catalog can be read. [PostgreSQL 17 backup and restore tools](https://www.postgresql.org/docs/17/app-pgdump.html)
+Keep the dump and PDF archive together and restrict access to both. The dump contains searchable passages, vectors, account records, password and session hashes, and audit history. The archive contains the originals needed to open citations. `pg_restore --list` checks that the dump's archive catalog can be read. [PostgreSQL 17 backup and restore tools](https://www.postgresql.org/docs/17/app-pgdump.html)
 
 ## Access control
 
@@ -150,9 +140,9 @@ A role determines what a user can do. A document's confidentiality level determi
 | `department` | Members of the document's department and admins. |
 | `restricted` | Users explicitly named in `restricted_access` and admins. Department membership alone grants no access. |
 
-Uploads default to `restricted`. The upload API accepts `department_id` and `confidentiality` as query parameters. Managers supply a department they belong to. Admins can omit it for company or restricted documents. On a restricted PDF, admins can open **Manage access** to grant or revoke named access. Changes apply to the next request for that document.
+Uploads default to `restricted`. The upload API accepts `department_id` and `confidentiality` as query parameters. Managers supply a department they belong to. Admins can omit it for company or restricted documents. For a standalone restricted PDF, admins can open **Manage access** to grant or revoke named access. PDFs inside a dossier follow its membership rules. Only admins and members of that dossier can read them. Admins manage any dossier, and managers manage dossiers in their own departments.
 
-The access-control migration puts existing PostgreSQL documents into **Legacy (admin only)** and marks them restricted with an empty access list. Existing PDFs therefore remain available to admins after the upgrade.
+During the original access-control migration, existing documents were placed in **Legacy (admin only)** with an empty named-access list.
 
 ### Sign in and manage the library
 
@@ -160,17 +150,15 @@ Use the email and password from the admin CLI to sign in at the [document librar
 
 Managers and admins can choose a department and confidentiality level when uploading. Use **Manage document** for a PDF you can change or delete. The same session cookie works with the [API docs](http://127.0.0.1:8000/docs) when both pages use the same host and port.
 
-Passwords are stored as Argon2id hashes. The browser keeps a random token in an `HttpOnly`, `SameSite=Lax` cookie, and PostgreSQL keeps only its hash. Sessions expire after eight hours. Logging out or disabling the account invalidates the session.
+Passwords are stored as Argon2id hashes. The browser keeps a random token in an `HttpOnly`, `SameSite=Lax` cookie, and PostgreSQL keeps only its hash. Sessions expire after eight hours. Logging out or disabling the account invalidates the session. Five failed attempts within 15 minutes lock the email or IP for 15 minutes. A successful sign-in resets the counters for that attempt.
+
+Admins can read the activity log through `GET /api/admin/audit` and filter by user, action, or date. Search and question entries keep up to 80 characters. Retrieved passage text stays out of the log.
 
 ### Filter before rank
 
-`visible_documents(user)` defines the list of document IDs the user may read. PostgreSQL uses that rule inside the passage query **before** it compares vectors and applies the top-three limit. A Finance passage with the highest similarity score never enters a Sales user's evidence unless that user has access.
+PostgreSQL applies `visible_documents(user)` and the indexing status inside the search query before either ranking branch runs. Both cosine and keyword ranks use only ready passages from documents that the user can read.
 
-```text
-Signed-in user → allowed document IDs → eligible passages → rank → top three → Qwen
-```
-
-The same rule covers listings, downloads, short-document Q&A, worksheet counts, and library summaries. **All documents** means all documents visible to the current user. An inaccessible document ID returns `404`, the same response as a missing document.
+The same visibility rule covers listings, downloads, short-document Q&A, worksheet counts, and library summaries. The search scope **All visible documents** covers the signed-in user’s ready documents. Requests for inaccessible document IDs return `404`.
 
 PostgreSQL row-level security is future hardening. The current policy is enforced by application queries.
 
@@ -182,9 +170,9 @@ PostgreSQL row-level security is future hardening. The current policy is enforce
 | [backend/documents.py](backend/documents.py) | Watch `extract_passages()` return one-based page numbers and text. An image page with no extracted text goes through `ocr_page()`. |
 | [backend/main.py](backend/main.py) | Follow `upload()` from multipart form data to a saved PDF and a PostgreSQL transaction. Then see how `search()` and `ask()` share `retrieve()`. |
 | [backend/ollama_client.py](backend/ollama_client.py) | Read the two HTTP payloads. EmbeddingGemma produces vectors. Qwen receives a question and the retrieved text with numbered source IDs. |
-| [backend/models.py](backend/models.py) and [backend/storage.py](backend/storage.py) | Read the two table models, then follow `rank_passages()` from a question vector to the top three results. |
+| [backend/models.py](backend/models.py) and [backend/storage.py](backend/storage.py) | Read the document and passage models, then follow how `rank_passages()` combines vector and keyword ranks. |
 | [frontend/app.js](frontend/app.js) | Follow a form submission through `fetch()` and see how the browser builds the source links. |
-| [frontend/i18n.js](frontend/i18n.js) | French translations for the interface and the function that applies the selected language. |
+| [frontend/i18n.js](frontend/i18n.js) | French and Arabic translations, the language selector, and right-to-left support. |
 
 ### Indexing an upload
 
@@ -200,17 +188,17 @@ The original PDFs live in `data/pdfs/` under generated IDs. The library and doss
 ### Searching and asking
 
 ```text
-Question → embed with the same model → filter eligible passages → rank → return top three
-                                                                       → for Q&A, send them to Qwen
+Question → filter to permitted, ready passages → cosine and keyword rankings
+         → combine ranks → up to 8 search results or up to 5 passages for Qwen
 ```
 
-Cosine similarity compares the directions of two vectors. PostgreSQL ranks every indexed passage in the selected scope by pgvector cosine distance. The app reports `1 - distance`, rounded to four decimal places. A higher score means the directions are closer.
+Search combines pgvector cosine distance and PostgreSQL full-text search using Reciprocal Rank Fusion. Keyword search uses French stemming with the `simple` fallback. The displayed similarity score remains cosine similarity (`1 - distance`), rounded to four decimal places.
 
 Q&A uses the search results as evidence when searching across the library or when a selected document exceeds the evidence budget. The backend assigns each supplied passage an ID and asks Qwen for answer text and supporting IDs. It checks that each returned ID exists and maps it to the original page. When Qwen returns no supporting IDs, the UI says it found insufficient evidence. Valid IDs alone cannot establish that the cited passage supports the answer, so check the source text when evaluating the system.
 
 For “How many questions are in this PDF?”, select one worksheet in the search dropdown. [question_count.py](backend/question_count.py) scans every page's selectable text for explicit question labels and numbered exercise lines containing a question mark. It cites the pages where those lines appear. The SQL worksheet has 7 labeled questions and 5 other numbered question prompts. A line with multiple questions counts as one prompt. This rule applies to worksheets with recognizable question labels and selectable text.
 
-For other questions about a selected short PDF, Qwen receives all indexed passages in page order. This supports questions that need evidence from several sections and works with previously indexed scanned pages as well. The app uses an 8,000-byte evidence budget (including a per-passage allowance) as an estimate for the model's context window. Reading a full PDF takes longer on CPU because the model must process more text. Longer documents and library-wide questions use the top-three retrieval flow, which can miss evidence needed for an exhaustive answer.
+For other questions about a selected short PDF, Qwen receives all indexed passages in page order. This supports questions that need evidence from several sections and works with previously indexed scanned pages as well. The app uses an 8,000-byte evidence budget (including a per-passage allowance) as an estimate for the model's context window. Reading a full PDF takes longer on CPU because the model must process more text. Longer documents and library-wide questions use the hybrid ranking and send up to five passages within a 6,000-byte evidence budget. Page-count and confidentiality questions for a selected PDF use PostgreSQL metadata and can answer in English, French, or Arabic.
 
 An inventory question such as “How many documents are in the system, what are they about, and how many questions do they have?” uses PostgreSQL for the number of indexed documents and evaluates each PDF individually. Recognizable worksheet headings supply a cited outline, and explicit numbering supplies a count. The Merise worksheet has 16 numbered tasks across four exercises. The SQL worksheet has 12 numbered question prompts. For PDFs without recognizable headings, a short indexed PDF can get a model-generated summary. Unsupported counts are reported as unavailable.
 
@@ -218,7 +206,7 @@ An inventory question such as “How many documents are in the system, what are 
 
 Use the [PFE evaluation baseline](evaluation/README.md) to rerun the same queries, compare source pages and answer checks, and record response times. The runner uses a temporary library so it can measure a repeatable corpus independently of your normal uploads.
 
-1. Sign in as an admin and upload `TP_SQL_Jointures_Transactions.pdf` and `ex_analyse_mersie.pdf` from Downloads. Check the page and passage counts.
+1. Sign in as an admin and upload `TP_SQL_Jointures_Transactions.pdf` and `ex_analyse_mersie.pdf` from Downloads. Wait for indexing to finish, then check the page and passage counts.
 2. Search all documents for “Quel est le nom de la coopérative féminine qui produit de l’huile d’argan ?” Check whether page 1 of `ex_analyse_mersie.pdf` appears in the top three.
 3. Ask the same question and verify that the answer names Tifawin and cites the original page. Click the citation.
 4. Ask what tool is used in the SQL exercise and check the cited page in the SQL PDF.
@@ -227,7 +215,7 @@ Use the [PFE evaluation baseline](evaluation/README.md) to rerun the same querie
 
 For the report, record the expected source page, whether it appeared in the top three, and whether the cited passage supported the answer. For scans, compare a few extracted lines with the original image before interpreting retrieval results.
 
-### Initial verification
+### Recorded demo results
 
 | Check | Observed result |
 | --- | --- |
@@ -258,6 +246,18 @@ backend/.venv/bin/python backend/inspect_pdf.py "/path/to/document.pdf"
 | `IDMS_OCR_LANG` | `eng+fra` |
 
 Use this version with a small library on localhost. Uploads are capped at 20 MB and 100 pages per PDF. The OCR fallback runs on pages with images and no extracted text. Pages with some embedded text and additional scanned content can therefore produce partial extraction. Results depend on scan quality and document layout. After changing the embedding model, re-upload documents so their passages use the same model as the query. Ollama may pause while switching between embedding and chat models on a machine configured to load one model at a time.
+
+## Legacy SQLite import
+
+This optional tool is for libraries from the original SQLite version. Fresh installs and regular upgrades use PostgreSQL directly.
+
+With FastAPI stopped and the PostgreSQL schema migrated, run this once against an empty PostgreSQL library:
+
+```bash
+backend/.venv/bin/python backend/import_sqlite.py
+```
+
+The script reads `data/library.sqlite3` by default. Pass `--sqlite /path/to/library.sqlite3` for a different source file. Keep the original PDFs in `data/pdfs/` or the `pdfs/` directory under your configured `IDMS_DATA_DIR`. The importer preserves document IDs, page references, passage order, and embeddings. It leaves the SQLite file intact and refuses to write into a library that already has documents.
 
 ## References
 
