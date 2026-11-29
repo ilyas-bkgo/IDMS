@@ -5,7 +5,9 @@ import json
 import os
 import re
 import sys
+from functools import partial
 from pathlib import Path
+from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from unittest.mock import patch
@@ -54,10 +56,24 @@ def check(label, call, expected_pages=(), terms=(), no_answer=False, expected_co
 
 
 def run(pdf_dir, scan, quick):
-    from main import Query, ask, search, upload
-    from storage import initialize
+    from sqlalchemy import select
+
+    from auth import CurrentUser
+    from main import Query, ask as ask_handler, search as search_handler, upload as upload_handler
+    from manage import create_admin
+    from models import User
+    from storage import database, initialize
 
     initialize()
+    # The runner still invokes handlers directly. Supply an explicit admin
+    # in its temporary database until the evaluation moves to HTTP login.
+    create_admin("evaluation@example.invalid", "Evaluation", token_urlsafe(32))
+    with database() as db:
+        account = db.execute(select(User.id, User.email, User.name, User.role)).mappings().one()
+        admin = CurrentUser.model_validate(account)
+    ask = partial(ask_handler, user=admin)
+    search = partial(search_handler, user=admin)
+    upload = partial(upload_handler, user=admin)
     sql = "TP_SQL_Jointures_Transactions.pdf"
     merise = "ex_analyse_mersie.pdf"
 

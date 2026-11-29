@@ -7,12 +7,13 @@ from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 
-from sqlalchemy import create_engine, func, insert, select
+from sqlalchemy import create_engine, delete, func, insert, select
 from sqlalchemy.orm import Session
 
 from db_config import database_url
-from models import EMBEDDING_DIMENSIONS, Document, Passage
+from models import EMBEDDING_DIMENSIONS, Department, Document, Passage
 from ollama_client import EMBED_MODEL, ModelError
+from permissions import can_manage_department, visible_documents
 
 DATA = Path(os.getenv("IDMS_DATA_DIR", Path(__file__).resolve().parents[1] / "data")).resolve()
 FILES = DATA / "pdfs"
@@ -37,11 +38,14 @@ def initialize():
         db.execute(select(Document.id).limit(0))
 
 
-def save_document(document_id, name, page_count, ocr_pages, passages, vectors):
+def save_document(
+    document_id, name, page_count, ocr_pages, passages, vectors, *, user, department_id, confidentiality,
+):
     with database() as db:
         db.add(Document(
             id=document_id, name=name, pages=page_count,
             ocr_pages=json.dumps(ocr_pages), embedding_model=EMBED_MODEL,
+            department_id=department_id, confidentiality=confidentiality, uploaded_by=user.id,
         ))
         db.flush()
         rows = [
@@ -52,14 +56,18 @@ def save_document(document_id, name, page_count, ocr_pages, passages, vectors):
             db.execute(insert(Passage), rows)
 
 
-def list_documents():
+def list_documents(user, *, document_id=None):
     passage_count = (
         select(func.count(Passage.id)).where(Passage.document_id == Document.id).scalar_subquery()
     )
     statement = select(
         Document.id, Document.name, Document.pages, Document.ocr_pages,
         passage_count.label("passage_count"),
-    ).order_by(Document.created_at.desc(), Document.insertion_order.desc())
+    ).where(Document.id.in_(visible_documents(user))).order_by(
+        Document.created_at.desc(), Document.insertion_order.desc()
+    )
+    if document_id is not None:
+        statement = statement.where(Document.id == document_id)
     with database() as db:
         return [
             dict(row) | {"ocr_pages": json.loads(row["ocr_pages"])}
@@ -67,17 +75,19 @@ def list_documents():
         ]
 
 
-def document_name(document_id):
+def document_name(document_id, user):
+    statement = select(Document.name).where(Document.id == document_id, Document.id.in_(visible_documents(user)))
     with database() as db:
-        return db.scalar(select(Document.name).where(Document.id == document_id))
+        return db.scalar(statement)
 
 
-def document_page_count(document_id: str) -> int | None:
+def document_page_count(document_id: str, user) -> int | None:
+    statement = select(Document.pages).where(Document.id == document_id, Document.id.in_(visible_documents(user)))
     with database() as db:
-        return db.scalar(select(Document.pages).where(Document.id == document_id))
+        return db.scalar(statement)
 
 
-def short_document_passages(document_id, byte_budget=8_000):
+def short_document_passages(document_id, user, byte_budget=8_000):
     # Keep the same UTF-8 byte budget and per-passage allowance as SQLite.
     byte_size = (
         select(func.sum(func.octet_length(Passage.text) + 40))
@@ -87,15 +97,22 @@ def short_document_passages(document_id, byte_budget=8_000):
     statement = (
         select(Passage.document_id, Document.name, Passage.page, Passage.text)
         .join(Document)
-        .where(Passage.document_id == document_id, byte_size <= byte_budget)
+        .where(
+            Passage.document_id == document_id,
+            Passage.document_id.in_(visible_documents(user)),
+            byte_size <= byte_budget,
+        )
         .order_by(Passage.page, Passage.id)
     )
     with database() as db:
         return [dict(row) for row in db.execute(statement).mappings()]
 
 
-def rank_passages(question_vector, document_id=None, limit=3):
-    filters = [Document.embedding_model == EMBED_MODEL]
+def rank_passages(question_vector, user, document_id=None, limit=3):
+    filters = [
+        Document.embedding_model == EMBED_MODEL,
+        Passage.document_id.in_(visible_documents(user)),
+    ]
     if document_id is not None:
         filters.append(Passage.document_id == document_id)
 
@@ -134,3 +151,33 @@ def rank_passages(question_vector, document_id=None, limit=3):
         | {"score": round(1 - row["distance"], 4)}
         for row in rows[:limit]
     ]
+
+
+def can_upload_to(user, department_id):
+    with database() as db:
+        if department_id is None:
+            return db.scalar(select(can_manage_department(user, None)))
+        statement = select(Department.id).where(
+            Department.id == department_id, can_manage_department(user, Department.id),
+        )
+        return db.scalar(statement) is not None
+
+
+def manage_document(document_id, user, *, confidentiality=None):
+    """Update confidentiality, or delete when no new level was supplied."""
+    with database() as db:
+        document = db.scalar(select(Document).where(
+            Document.id == document_id, Document.id.in_(visible_documents(user)),
+        ).with_for_update())
+        if document is None:
+            return "missing"
+        if not db.scalar(select(can_manage_department(user, document.department_id))):
+            return "forbidden"
+        if confidentiality is None:
+            db.execute(delete(Passage).where(Passage.document_id == document_id))
+            db.delete(document)
+        elif confidentiality == "department" and document.department_id is None:
+            return "department_required"
+        else:
+            document.confidentiality = confidentiality
+    return "ok"

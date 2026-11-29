@@ -11,16 +11,14 @@ QUESTION_TOTAL = re.compile(r"\b(?:how many questions|combien de questions)\b", 
 TOPICS = re.compile(r"\b(?:about|summari[sz]e|summary|topics?|résum[ée]|parlent?)\b", re.I)
 
 
-def overview(question: str, document_id: str | None) -> dict | None:
+def overview(question: str, document_id: str | None, user) -> dict | None:
     inventory = not document_id and bool(INVENTORY.search(question))
     titles = bool(TOPICS.search(question))
     counts = bool(QUESTION_TOTAL.search(question))
     if not inventory and not (document_id and titles and counts):
         return None
 
-    documents = storage.list_documents()
-    if document_id:
-        documents = [document for document in documents if document["id"] == document_id]
+    documents = storage.list_documents(user, document_id=document_id)
     sections = []
     sources = []
     if inventory:
@@ -28,7 +26,7 @@ def overview(question: str, document_id: str | None) -> dict | None:
         sections.append(f"There {'is' if total == 1 else 'are'} {total} indexed "
                         f"{'document' if total == 1 else 'documents'} in the library.")
 
-    # Inventory comes from SQLite. Evidence for summaries and counts is
+    # Inventory comes from visible PostgreSQL rows. Evidence for summaries and counts is
     # collected per document so one PDF cannot crowd another out of the results.
     if titles or counts:
         for document in documents:
@@ -44,7 +42,7 @@ def overview(question: str, document_id: str | None) -> dict | None:
                     ))
                     sources.extend(outline)
                 else:
-                    passages = storage.short_document_passages(identifier)
+                    passages = storage.short_document_passages(identifier, user)
                     summary = ollama_client.answer("Briefly summarize the topics of this PDF.", passages) if passages else None
                     lines.append(summary["answer"] if summary and summary["answer"] else "No summary available.")
                     if summary:

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
@@ -13,13 +13,16 @@ from pypdf.errors import PyPdfError
 
 import ollama_client
 import storage
+from auth import CurrentUser, require_user
 from auth import router as auth_router
 from documents import DocumentError, extract_passages
 from library_overview import overview
+from permissions import Confidentiality
 from question_count import count_questions
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+SignedInUser = Annotated[CurrentUser, Depends(require_user)]
 
 
 @asynccontextmanager
@@ -38,6 +41,10 @@ class Query(BaseModel):
     document_id: UUID | None = None
 
 
+class ConfidentialityUpdate(BaseModel):
+    confidentiality: Confidentiality
+
+
 @app.exception_handler(ollama_client.ModelError)
 async def model_error(request, error):
     return JSONResponse({"detail": str(error)}, status_code=503)
@@ -49,12 +56,20 @@ def home():
 
 
 @app.get("/api/documents")
-def documents():
-    return storage.list_documents()
+def documents(user: SignedInUser):
+    return storage.list_documents(user)
 
 
 @app.post("/api/documents", status_code=201)
-def upload(file: UploadFile):
+def upload(
+    file: UploadFile, user: SignedInUser, department_id: int | None = None,
+    confidentiality: Confidentiality = "restricted",
+):
+    if not storage.can_upload_to(user, department_id):
+        raise HTTPException(403, "You cannot upload to this department.")
+    if confidentiality == "department" and department_id is None:
+        raise HTTPException(422, "Department confidentiality requires a department.")
+
     name = Path((file.filename or "").replace("\\", "/")).name
     if not name.lower().endswith(".pdf"):
         raise HTTPException(415, "Choose a PDF file.")
@@ -78,7 +93,10 @@ def upload(file: UploadFile):
             raise HTTPException(422, str(error) or "The PDF could not be read.") from error
 
         vectors = ollama_client.embed([text for _, text in passages])
-        storage.save_document(document_id, name, pages, ocr_pages, passages, vectors)
+        storage.save_document(
+            document_id, name, pages, ocr_pages, passages, vectors,
+            user=user, department_id=department_id, confidentiality=confidentiality,
+        )
         indexed = True
         return {
             "id": document_id, "name": name, "pages": pages,
@@ -91,8 +109,8 @@ def upload(file: UploadFile):
 
 
 @app.get("/api/documents/{document_id}/pdf")
-def open_pdf(document_id: UUID):
-    name = storage.document_name(document_id.hex)
+def open_pdf(document_id: UUID, user: SignedInUser):
+    name = storage.document_name(document_id.hex, user)
     if name is None:
         raise HTTPException(404, "Document not found.")
     return FileResponse(
@@ -101,31 +119,55 @@ def open_pdf(document_id: UUID):
     )
 
 
-def retrieve(query: Query):
-    document_id = query.document_id.hex if query.document_id else None
-    if document_id and storage.document_name(document_id) is None:
+def require_document_mutation(result):
+    if result == "missing":
         raise HTTPException(404, "Document not found.")
-    if not storage.list_documents():
+    if result == "forbidden":
+        raise HTTPException(403, "You cannot manage this document.")
+    if result == "department_required":
+        raise HTTPException(422, "Department confidentiality requires a department.")
+
+
+@app.delete("/api/documents/{document_id}", status_code=204)
+def delete_document(document_id: UUID, user: SignedInUser):
+    require_document_mutation(storage.manage_document(document_id.hex, user))
+    (storage.FILES / f"{document_id.hex}.pdf").unlink(missing_ok=True)
+    return Response(status_code=204)
+
+
+@app.patch("/api/documents/{document_id}/confidentiality", status_code=204)
+def update_confidentiality(document_id: UUID, update: ConfidentialityUpdate, user: SignedInUser):
+    require_document_mutation(storage.manage_document(
+        document_id.hex, user, confidentiality=update.confidentiality,
+    ))
+    return Response(status_code=204)
+
+
+def retrieve(query: Query, user: CurrentUser):
+    document_id = query.document_id.hex if query.document_id else None
+    if document_id and storage.document_name(document_id, user) is None:
+        raise HTTPException(404, "Document not found.")
+    if not storage.list_documents(user):
         return []
     vector = ollama_client.embed([query.question])[0]
-    return storage.rank_passages(vector, document_id)
+    return storage.rank_passages(vector, user, document_id)
 
 
 @app.post("/api/search")
-def search(query: Query):
-    return {"sources": retrieve(query)}
+def search(query: Query, user: SignedInUser):
+    return {"sources": retrieve(query, user)}
 
 
 @app.post("/api/ask")
-def ask(query: Query):
+def ask(query: Query, user: SignedInUser):
     if not query.document_id:
-        result = overview(query.question, None)
+        result = overview(query.question, None, user)
         if result is not None:
             return result
 
     if query.document_id:
         document_id = query.document_id.hex
-        name = storage.document_name(document_id)
+        name = storage.document_name(document_id, user)
         if name is None:
             raise HTTPException(404, "Document not found.")
 
@@ -135,7 +177,7 @@ def ask(query: Query):
             "how many pages are in this pdf",
             "how many pages does this pdf have",
         }:
-            pages = storage.document_page_count(document_id)
+            pages = storage.document_page_count(document_id, user)
             if pages is not None:
                 unit = "page" if pages == 1 else "pages"
                 return {
@@ -143,7 +185,7 @@ def ask(query: Query):
                     "sources": [],
                 }
 
-        result = overview(query.question, document_id)
+        result = overview(query.question, document_id, user)
 
         if result is not None:
             return result
@@ -154,10 +196,10 @@ def ask(query: Query):
             return count
         # For short PDFs, give the model the entire indexed text in reading
         # order. Questions spanning pages can need evidence outside the top hits.
-        passages = storage.short_document_passages(document_id)
+        passages = storage.short_document_passages(document_id, user)
         if passages:
             return ollama_client.answer(query.question, passages)
-    sources = retrieve(query)
+    sources = retrieve(query, user)
     if not sources:
         return {"answer": None, "sources": []}
     return ollama_client.answer(query.question, sources)
