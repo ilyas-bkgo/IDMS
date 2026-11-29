@@ -139,6 +139,7 @@ function clearSession(message = "") {
   el("force-password").hidden = true;
   el("account-password-form").append(el("password-form"));
   el("reset-password-dialog").close();
+  el("confirm-action-dialog").close();
   el("temporary-password").textContent = "";
   el("password-settings").open = false;
   el("activity-panel").open = false;
@@ -512,6 +513,18 @@ el("access-panel").addEventListener("close", () => {
   if (!el("access-panel").open) accessDocument = null;
 });
 
+function confirmAction(title, description) {
+  const dialog = el("confirm-action-dialog");
+  dialog.returnValue = "";
+  el("confirm-action-title").textContent = title;
+  el("confirm-action-description").textContent = description;
+  el("confirm-action-button").textContent = title;
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
+    dialog.showModal();
+  });
+}
+
 function documentControls(doc) {
   const details = node("details");
   details.append(node("summary", t("Manage document")));
@@ -535,7 +548,7 @@ function documentControls(doc) {
     await changeDocument(doc, save, "PATCH", "/confidentiality", { confidentiality: select.value });
   });
   remove.addEventListener("click", async () => {
-    if (window.confirm(t("Delete “{name}” and its indexed passages?", { name: doc.name }))) {
+    if (await confirmAction(t("Delete PDF"), t("Delete “{name}” and its indexed passages?", { name: doc.name }))) {
       await changeDocument(doc, remove, "DELETE");
     }
   });
@@ -922,7 +935,7 @@ function userRow(account) {
     const disable = node("button", t("Disable account"), "secondary danger");
     disable.type = "button";
     disable.addEventListener("click", async () => {
-      if (!window.confirm(t("Disable {name}’s account?", { name: account.name }))) return;
+      if (!await confirmAction(t("Disable account"), t("Disable {name}’s account? This will end their sessions.", { name: account.name }))) return;
       disable.disabled = true;
       try {
         await api(`/api/admin/users/${account.id}/disable`, { method: "POST" });

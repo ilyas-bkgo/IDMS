@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IDMS · Document Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=32">
-  <script src="/static/i18n.js?v=32" defer></script>
-  <script src="/static/app.js?v=32" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=33">
+  <script src="/static/i18n.js?v=33" defer></script>
+  <script src="/static/app.js?v=33" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -280,6 +280,16 @@
           </form>
         </dialog>
       </section>
+      <dialog id="confirm-action-dialog" class="panel" aria-labelledby="confirm-action-title" aria-describedby="confirm-action-description">
+        <form method="dialog">
+          <h2 id="confirm-action-title"></h2>
+          <p id="confirm-action-description"></p>
+          <div class="actions">
+            <button class="secondary" value="cancel" autofocus>Cancel</button>
+            <button id="confirm-action-button" class="secondary danger" value="confirm"></button>
+          </div>
+        </form>
+      </dialog>
       <dialog id="reset-password-dialog" class="panel" aria-labelledby="reset-password-title">
         <h2 id="reset-password-title">Reset password</h2>
         <form id="reset-password-form">

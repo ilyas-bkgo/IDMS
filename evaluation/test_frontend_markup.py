@@ -66,3 +66,16 @@ def test_answer_markup_supports_citations_copy_and_empty_state():
     assert markup.by_id("answer-text")[0]["dir"] == "auto"
     empty, _ = markup.by_id("no-answer")
     assert empty["role"] == "status" and "hidden" in empty
+
+
+def test_destructive_confirmation_is_a_labelled_dialog_with_cancel_focused():
+    markup = FrontendMarkup()
+    dialog, _ = markup.by_id("confirm-action-dialog")
+    assert dialog["aria-labelledby"] == "confirm-action-title"
+    assert dialog["aria-describedby"] == "confirm-action-description"
+    assert markup.by_id("confirm-action-button")[0]["value"] == "confirm"
+    assert any(
+        tag == "button" and attrs.get("value") == "cancel" and "autofocus" in attrs
+        and any(parent.get("id") == "confirm-action-dialog" for _, parent in parents)
+        for (tag, attrs), parents in markup.elements
+    )

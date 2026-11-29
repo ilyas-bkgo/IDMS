@@ -1,4 +1,5 @@
 const french = {
+  "Disable {name}’s account? This will end their sessions.": "Désactiver le compte de {name} ? Ses sessions prendront fin.",
   "Citations": "Citations",
   "Not found in your documents": "Introuvable dans vos documents",
   "Try Find passages to explore related text.": "Essayez « Trouver des passages » pour explorer les textes liés.",
@@ -230,6 +231,7 @@ const french = {
 };
 
 const arabic = {
+  "Disable {name}’s account? This will end their sessions.": "هل تريد تعطيل حساب {name}؟ ستنتهي جلساته.",
   "Citations": "المراجع",
   "Not found in your documents": "لم يُعثر عليه في مستنداتك",
   "Try Find passages to explore related text.": "جرّب «البحث عن المقاطع» لاستكشاف النصوص ذات الصلة.",

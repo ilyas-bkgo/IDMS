@@ -237,6 +237,7 @@ button.dossier-item[aria-pressed="true"]:not(:disabled):hover { background: var(
 nav button[aria-current]:not(:disabled):hover { background: var(--accent-wash); color: var(--accent); }
 button:disabled { opacity: .55; cursor: default; }
 button.danger { color: var(--danger); border-color: var(--danger-line); }
+dialog button.danger { background: var(--danger); border-color: var(--danger); color: var(--surface); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .page-heading h1.pointer-focused:focus { outline: none; }
 .actions { flex-wrap: wrap; }
