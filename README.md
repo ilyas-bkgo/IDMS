@@ -2,6 +2,30 @@
 
 A local PDF library for a PFE project. Signed-in users can find passages by meaning, ask questions, and open citations for documents they have permission to read.
 
+## Interface
+
+Screenshots use a temporary workspace with fictional case files.
+
+| Sign-in | Dossier workspace |
+| --- | --- |
+| ![French sign-in screen](docs/screenshots/sign-in.png) | ![Dossier workspace with a document list](docs/screenshots/dossiers.png) |
+
+| AI panel with an Arabic answer | Arabic settings in dark mode |
+| --- | --- |
+| ![Arabic answer with a page citation in the AI panel](docs/screenshots/assistant.png) | ![Right-to-left Arabic settings in dark mode](docs/screenshots/settings-arabic.png) |
+
+### Interface preferences
+
+The interface opens in French by default. Open **Paramètres** in the sidebar to choose French, English, or Arabic and switch between light and dark mode. Both preferences are saved in the current browser. You can also change them on the sign-in screen.
+
+### Ask AI workspace
+
+Open **Interroger l’IA** for a centered question box, or **Ouvrir le panneau IA** to keep the current workspace open. In the panel, answers and sources scroll above the question box. A document’s **Interroger l’IA** button opens the panel with that PDF selected. Both views share the same draft and results during the session.
+
+### Dossier workspace
+
+Use the dossier list to find a case by title, reference, or department. The selected dossier shows its PDFs and their page counts. **Interroger l’IA** next to a PDF opens the assistant with that file selected. Users who can manage the dossier can upload PDFs and use the **Membres** tab to manage assignments.
+
 ## Run locally
 
 Use Python 3.11 or newer and Docker Compose. From the project root, install the Python dependencies:
@@ -55,6 +79,15 @@ tesseract --list-langs
 
 PDFs with selectable text can be indexed before installing the OCR tools.
 
+For Arabic and mixed Arabic–French scans, install the Arabic language pack as well.
+
+```bash
+sudo dnf install tesseract-langpack-ara
+tesseract --list-langs
+```
+
+Once `ara` appears in the list, add `IDMS_OCR_LANG=ara+fra+eng` to `.env` and restart FastAPI. Upload a fresh scan to try the new setting. PDFs indexed earlier keep their existing passages until they are indexed again.
+
 ### Import an existing SQLite library
 
 With FastAPI stopped and the PostgreSQL schema migrated, run this once against an empty PostgreSQL library:
@@ -96,7 +129,7 @@ A role determines what a user can do. A document's confidentiality level determi
 | `department` | Members of the document's department and admins. |
 | `restricted` | Users explicitly named in `restricted_access` and admins. Department membership alone grants no access. |
 
-Uploads default to `restricted`. The upload API accepts `department_id` and `confidentiality` as query parameters. Managers supply a department they belong to. Admins can omit it for company or restricted documents. The current API has no endpoint for creating entries in `restricted_access`.
+Uploads default to `restricted`. The upload API accepts `department_id` and `confidentiality` as query parameters. Managers supply a department they belong to. Admins can omit it for company or restricted documents. On a restricted PDF, admins can open **Manage access** to grant or revoke named access. Changes apply to the next request for that document.
 
 The access-control migration puts existing PostgreSQL documents into **Legacy (admin only)** and marks them restricted with an empty access list. Existing PDFs therefore remain available to admins after the upgrade.
 
@@ -130,6 +163,7 @@ PostgreSQL row-level security is future hardening. The current policy is enforce
 | [backend/ollama_client.py](backend/ollama_client.py) | Read the two HTTP payloads. EmbeddingGemma produces vectors. Qwen receives a question and the retrieved text with numbered source IDs. |
 | [backend/models.py](backend/models.py) and [backend/storage.py](backend/storage.py) | Read the two table models, then follow `rank_passages()` from a question vector to the top three results. |
 | [frontend/app.js](frontend/app.js) | Follow a form submission through `fetch()` and see how the browser builds the source links. |
+| [frontend/i18n.js](frontend/i18n.js) | French translations for the interface and the function that applies the selected language. |
 
 ### Indexing an upload
 
