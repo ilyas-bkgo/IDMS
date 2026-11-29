@@ -1,0 +1,136 @@
+"""PostgreSQL stores document metadata, searchable passages, and vectors."""
+
+import json
+import math
+import os
+from contextlib import contextmanager
+from functools import cache
+from pathlib import Path
+
+from sqlalchemy import create_engine, func, insert, select
+from sqlalchemy.orm import Session
+
+from db_config import database_url
+from models import EMBEDDING_DIMENSIONS, Document, Passage
+from ollama_client import EMBED_MODEL, ModelError
+
+DATA = Path(os.getenv("IDMS_DATA_DIR", Path(__file__).resolve().parents[1] / "data")).resolve()
+FILES = DATA / "pdfs"
+
+
+@cache
+def get_engine():
+    return create_engine(database_url(), pool_pre_ping=True)
+
+
+@contextmanager
+def database():
+    # Keep each write atomic, and always return the connection to the pool.
+    with Session(get_engine()) as session, session.begin():
+        yield session
+
+
+def initialize():
+    FILES.mkdir(parents=True, exist_ok=True)
+    # Alembic owns the schema. Fail at startup if the migration hasn't run.
+    with database() as db:
+        db.execute(select(Document.id).limit(0))
+
+
+def save_document(document_id, name, page_count, ocr_pages, passages, vectors):
+    with database() as db:
+        db.add(Document(
+            id=document_id, name=name, pages=page_count,
+            ocr_pages=json.dumps(ocr_pages), embedding_model=EMBED_MODEL,
+        ))
+        db.flush()
+        rows = [
+            {"document_id": document_id, "page": page, "text": text, "vector": vector}
+            for (page, text), vector in zip(passages, vectors, strict=True)
+        ]
+        if rows:
+            db.execute(insert(Passage), rows)
+
+
+def list_documents():
+    passage_count = (
+        select(func.count(Passage.id)).where(Passage.document_id == Document.id).scalar_subquery()
+    )
+    statement = select(
+        Document.id, Document.name, Document.pages, Document.ocr_pages,
+        passage_count.label("passage_count"),
+    ).order_by(Document.created_at.desc(), Document.insertion_order.desc())
+    with database() as db:
+        return [
+            dict(row) | {"ocr_pages": json.loads(row["ocr_pages"])}
+            for row in db.execute(statement).mappings()
+        ]
+
+
+def document_name(document_id):
+    with database() as db:
+        return db.scalar(select(Document.name).where(Document.id == document_id))
+
+
+def document_page_count(document_id: str) -> int | None:
+    with database() as db:
+        return db.scalar(select(Document.pages).where(Document.id == document_id))
+
+
+def short_document_passages(document_id, byte_budget=8_000):
+    # Keep the same UTF-8 byte budget and per-passage allowance as SQLite.
+    byte_size = (
+        select(func.sum(func.octet_length(Passage.text) + 40))
+        .where(Passage.document_id == document_id)
+        .scalar_subquery()
+    )
+    statement = (
+        select(Passage.document_id, Document.name, Passage.page, Passage.text)
+        .join(Document)
+        .where(Passage.document_id == document_id, byte_size <= byte_budget)
+        .order_by(Passage.page, Passage.id)
+    )
+    with database() as db:
+        return [dict(row) for row in db.execute(statement).mappings()]
+
+
+def rank_passages(question_vector, document_id=None, limit=3):
+    filters = [Document.embedding_model == EMBED_MODEL]
+    if document_id is not None:
+        filters.append(Passage.document_id == document_id)
+
+    with database() as db:
+        # An empty scope returned no results even if the query vector was invalid.
+        if len(question_vector) != EMBEDDING_DIMENSIONS or not all(
+            math.isfinite(component) for component in question_vector
+        ):
+            candidates = select(Passage.id).join(Document).where(*filters)
+            if not db.scalar(select(candidates.exists())):
+                return []
+            if len(question_vector) != EMBEDDING_DIMENSIONS:
+                raise ModelError("Stored vectors have incompatible dimensions. Re-index the documents.")
+            raise ModelError("An embedding could not be compared.")
+
+        # pgvector's cosine operator returns distance. Smaller distances
+        # rank first. Passage IDs preserve the previous tie-breaking order.
+        distance = Passage.vector.cosine_distance(question_vector)
+        statement = (
+            select(Passage.document_id, Document.name, Passage.page, Passage.text,
+                   distance.label("distance"))
+            .join(Document)
+            .where(*filters)
+            # Bring undefined distances to the front so a zero vector still
+            # raises the same error, even when it would miss the result limit.
+            .order_by((distance == math.nan).desc(), distance, Passage.id)
+        )
+        if limit >= 0:
+            statement = statement.limit(max(1, limit))
+        rows = db.execute(statement).mappings().all()
+
+    if rows and not math.isfinite(rows[0]["distance"]):
+        raise ModelError("An embedding could not be compared.")
+    return [
+        {key: row[key] for key in ("document_id", "name", "page", "text")}
+        | {"score": round(1 - row["distance"], 4)}
+        for row in rows[:limit]
+    ]

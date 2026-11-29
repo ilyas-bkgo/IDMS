@@ -1,0 +1,47 @@
+# PFE evaluation baseline
+
+Run the evaluation with your two original PDFs and, optionally, a one-page scan of the first Merise page. With the local PostgreSQL service running and `IDMS_DB_PASSWORD` set, the runner creates and migrates a uniquely named test database and uses a temporary PDF directory. It drops the database on completion or error. It uses the same Python handlers as the API and leaves your regular library intact.
+
+```bash
+backend/.venv/bin/python evaluation/run.py --quick
+backend/.venv/bin/python evaluation/run.py
+backend/.venv/bin/python evaluation/run.py --quick --scan /path/to/merise-scan.pdf
+PYTHONPATH=backend backend/.venv/bin/python -m unittest discover -s evaluation
+```
+
+Keep Ollama running. The quick run embeds text and executes the deterministic worksheet count. The full run also calls Qwen and may take several minutes on CPU. To make the optional scan, rasterize Merise page 1 with `pdftoppm -f 1 -l 1 -r 200 -png -singlefile ~/Downloads/ex_analyse_mersie.pdf /tmp/merise-page-1` and export the resulting PNG as a one-page PDF. Confirm that the scanned PDF starts with no selectable text and that Tesseract is available.
+
+| Case | Expected result | What to inspect |
+|---|---|---|
+| Semantic search | Merise page 1 in the top three for a paraphrased English query | The passage identifies Tifawin and its argan oil production. |
+| Worksheet count | 12 numbered prompts on SQL pages 2–3 | Count 7 explicit Q labels plus 5 numbered exercise lines with a question mark. Count one prompt per numbered entry. |
+| Library overview | Two indexed PDFs, SQL with 12 numbered prompts and Merise with 16 numbered tasks | Check both topic outlines and the citations for each count. This case was added after the recorded baseline. |
+| OCR search | The image-only Merise page is flagged as OCR and appears in search | The OCR passage preserves “Tifawin” and the argan oil context. |
+| Direct lookup | SSMS, SQL page 1 | The source identifies the tool used in the exercise. |
+| Cross-page Q&A | LEFT JOIN and ROLLBACK, SQL pages 2–3 | The cited text explains both facts. |
+| Summary and count | SQL joins and transactions, plus 12 numbered prompts and citations to pages 2–3 | Check the summary and the number independently. |
+| Unsupported question | No answer and no citations for the mass of Neptune | The app abstains even when it retrieves weak matches. |
+
+The runner emits JSON lines with timing, answer text, and source passages. A nonzero exit means a check failed or the app could not complete a case. The answer checks use keywords and a count pattern, so review the cited passages manually before marking an answer as supported. Save the exact query, expected pages, observed pages, answer verdict, and elapsed time when you compare future versions.
+
+## Observed before the evaluation
+
+The combined summary-and-count question in the browser returned a relevant summary but gave **15** numbered questions. The worksheet's counting convention gives **12**. Record this as a count failure even if the summary passes. The standalone counting question returned **12** with links to pages 2 and 3.
+
+This case gives us a concrete comparison for the next Q&A change. Preserve the same prompt and count convention when checking whether a new approach improves the answer.
+
+## Recorded run
+
+The run on November 28, 2026 used the two PDFs and an image-only copy of Merise page 1. Ollama ran EmbeddingGemma and Qwen3 4B Instruct locally. Times below measure each query after indexing.
+
+| Case | Result | Seconds | Observation |
+|---|---|---:|---|
+| Semantic search | Pass | 0.04 | Retrieved Merise page 1 with “Tifawin” and “argan”. |
+| Worksheet count | Pass | 0.02 | Returned 12 and cited SQL pages 2 and 3. |
+| OCR search | Pass | 0.04 | OCR indexed 5 passages. A retrieved passage contained both expected terms. |
+| Direct lookup | Fail | 45.73 | The library-wide English question about the SQL tool returned no answer. |
+| Cross-page Q&A | Pass | 84.35 | Returned LEFT JOIN and ROLLBACK with SQL pages 2 and 3. |
+| Summary and count | Fail | 115.58 | The summary addressed joins and transactions and cited both expected pages. The model gave 5 as the count. |
+| Unsupported question | Pass | 25.11 | Returned no answer or citations. |
+
+The first fixes to evaluate are using the worksheet count alongside the generated summary and inspecting the top three passages for the library-wide tool question. Repeat both cases after each change so the baseline can show which change helped.

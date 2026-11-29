@@ -1,0 +1,39 @@
+"""Integration checks for test database isolation and cleanup."""
+
+import unittest
+
+from sqlalchemy import create_engine, text
+from sqlalchemy.pool import NullPool
+
+from db_config import database_url
+from temporary_database import temporary_database
+
+
+class TemporaryDatabaseTests(unittest.TestCase):
+    def assert_database_removed(self, name):
+        engine = create_engine(database_url().set(database="postgres"), poolclass=NullPool)
+        self.addCleanup(engine.dispose)
+        with engine.connect() as connection:
+            self.assertIsNone(connection.scalar(
+                text("SELECT datname FROM pg_database WHERE datname = :name"), {"name": name}
+            ))
+
+    def test_creates_empty_migrated_database_and_drops_it(self):
+        regular_database = database_url().database
+        with temporary_database() as url:
+            self.assertNotEqual(url.database, regular_database)
+            engine = create_engine(url, poolclass=NullPool)
+            self.addCleanup(engine.dispose)
+            with engine.connect() as connection:
+                self.assertEqual(connection.scalar(text("SELECT count(*) FROM documents")), 0)
+                self.assertEqual(connection.scalar(text("SELECT count(*) FROM passages")), 0)
+                self.assertEqual(connection.scalar(text("SELECT version_num FROM alembic_version")),
+                                 "0001_document_schema")
+        self.assert_database_removed(url.database)
+        self.assertEqual(database_url().database, regular_database)
+
+    def test_drops_database_on_failure(self):
+        with self.assertRaisesRegex(RuntimeError, "intentional failure"):
+            with temporary_database() as url:
+                raise RuntimeError("intentional failure")
+        self.assert_database_removed(url.database)

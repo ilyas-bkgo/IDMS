@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Document Library</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header><div class="shell"><h1>Document Library</h1></div></header>
+  <main class="shell">
+    <aside>
+      <h2>Documents</h2>
+      <form id="upload">
+        <label for="pdf">Add a PDF</label>
+        <input id="pdf" name="file" type="file" accept=".pdf,application/pdf" required>
+        <button>Upload and index</button>
+        <p id="upload-status" class="status" role="status"></p>
+      </form>
+      <ul id="documents"></ul>
+    </aside>
+    <section class="workspace">
+      <h2>Search and Q&amp;A</h2>
+      <form id="query">
+        <label for="scope">Search in</label>
+        <select id="scope"><option value="">All documents</option></select>
+        <label for="question">Question or search phrase</label>
+        <textarea id="question" rows="3" maxlength="500" required></textarea>
+        <div class="actions">
+          <button value="search" class="secondary" disabled>Find passages</button>
+          <button value="ask" disabled>Ask a question</button>
+        </div>
+      </form>
+      <p id="query-status" class="status" role="status"></p>
+      <section id="answer" hidden><h3>Answer</h3><p></p></section>
+      <section id="results" aria-label="Source passages"></section>
+    </section>
+  </main>
+</body>
+</html>

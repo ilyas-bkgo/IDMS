@@ -1,0 +1,166 @@
+# Intelligent Document Management System
+
+A local, single-user PDF library for a PFE project. Upload a PDF, find passages by meaning, then ask a question and open the source page behind the answer.
+
+## Run locally
+
+Use Python 3.11 or newer and Docker Compose. From the project root, install the Python dependencies:
+
+```bash
+python3 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r backend/requirements.txt
+```
+
+For the first setup, copy `.env.example` to `.env` and set `IDMS_DB_PASSWORD` to a nonempty password. The `.env` file is git-ignored, and Docker Compose and Alembic read the same setting. PostgreSQL uses it when initializing the data volume. Keep the same password for an existing volume unless you rotate the database credential separately.
+
+Start PostgreSQL and check readiness:
+
+```bash
+docker compose up -d db
+docker compose exec -T db pg_isready -h 127.0.0.1 -U idms -d idms
+```
+
+**Never expose the database to the network.** Keep the published port bound to `127.0.0.1` as configured in [docker-compose.yml](docker-compose.yml).
+
+If host port 5432 is occupied, set `IDMS_DB_PORT` in `.env` to a free port. Compose and the backend use the same setting. PostgreSQL still listens on port 5432 inside the container.
+
+Once PostgreSQL reports that it is accepting connections, create or update the schema:
+
+```bash
+backend/.venv/bin/python -m alembic -c backend/alembic.ini upgrade head
+```
+
+If you have an existing SQLite library, follow the import instructions below before starting the app. Then start Ollama and FastAPI:
+
+```bash
+systemctl --user start ollama-local-rag
+ollama list
+backend/.venv/bin/python -m uvicorn --app-dir backend main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend
+```
+
+Open [the document library](http://127.0.0.1:8000) or [the interactive API docs](http://127.0.0.1:8000/docs). The `ollama-local-rag` service name is specific to this machine. On another machine, start Ollama and install `embeddinggemma:latest` and `qwen3:4b-instruct`.
+
+For scanned PDFs on Fedora, install Poppler and Tesseract with the English and French language packs:
+
+```bash
+sudo dnf install poppler-utils tesseract tesseract-langpack-eng tesseract-langpack-fra
+tesseract --list-langs
+```
+
+PDFs with selectable text can be indexed before installing the OCR tools.
+
+### Import an existing SQLite library
+
+With FastAPI stopped and the PostgreSQL schema migrated, run this once against an empty PostgreSQL library:
+
+```bash
+backend/.venv/bin/python backend/import_sqlite.py
+```
+
+The script reads `data/library.sqlite3` by default. Pass `--sqlite /path/to/library.sqlite3` for a different source file. Keep the original PDFs in `data/pdfs/` or the `pdfs/` directory under your configured `IDMS_DATA_DIR`. The importer preserves document IDs, page references, passage order, and embeddings. It leaves the SQLite file intact and refuses to write into a library that already has documents.
+
+### Back up the library
+
+Stop FastAPI first so uploads cannot change the database and PDF files while you back them up. Keep PostgreSQL running. From the project root, back up both the index and the original files:
+
+```bash
+umask 077
+backup_dir=$(mktemp -d "$HOME/idms-backup.XXXXXX")
+docker compose exec -T db pg_dump -U idms -d idms -Fc > "$backup_dir/library.dump" &&
+  tar -czf "$backup_dir/pdfs.tar.gz" -C "${IDMS_DATA_DIR:-data}" pdfs &&
+  docker compose exec -T db pg_restore --list < "$backup_dir/library.dump" &&
+  printf 'Backup saved in %s\n' "$backup_dir"
+```
+
+Keep the dump and PDF archive together. The dump contains searchable passages and vectors. The archive contains the originals needed to open citations. `pg_restore --list` checks that the dump's archive catalog can be read. [PostgreSQL 17 backup and restore tools](https://www.postgresql.org/docs/17/app-pgdump.html)
+
+## Read the code in this order
+
+| File | What to trace |
+| --- | --- |
+| [backend/inspect_pdf.py](backend/inspect_pdf.py) | Start with the original extraction exercise. Find `chunk_page()`, which splits one page into passages of up to 150 words. |
+| [backend/documents.py](backend/documents.py) | Watch `extract_passages()` return one-based page numbers and text. An image page with no extracted text goes through `ocr_page()`. |
+| [backend/main.py](backend/main.py) | Follow `upload()` from multipart form data to a saved PDF and a PostgreSQL transaction. Then see how `search()` and `ask()` share `retrieve()`. |
+| [backend/ollama_client.py](backend/ollama_client.py) | Read the two HTTP payloads. EmbeddingGemma produces vectors. Qwen receives a question and the retrieved text with numbered source IDs. |
+| [backend/models.py](backend/models.py) and [backend/storage.py](backend/storage.py) | Read the two table models, then follow `rank_passages()` from a question vector to the top three results. |
+| [frontend/app.js](frontend/app.js) | Follow a form submission through `fetch()` and see how the browser builds the source links. |
+
+### Indexing an upload
+
+```text
+Upload PDF → save original → extract text per page (OCR for image-only pages)
+           → split into passages → embed passages → store metadata and vectors in PostgreSQL
+```
+
+A passage stays within one PDF page so the app can cite that page directly. The page number is its position in the PDF viewer, starting at 1. Word-based splitting is easy to inspect, but it can cut sentences in half and collapse table formatting. Each passage stores the document ID, page number, text, and vector. The database also records which embedding model produced the vectors.
+
+The original PDFs live in `data/pdfs/` under generated IDs. PostgreSQL stores their original names and the searchable index in the Compose volume. The app removes a file when indexing raises an error, and PostgreSQL rolls back incomplete writes.
+
+### Searching and asking
+
+```text
+Question → embed with the same model → score passages → return top three
+                                                   → for Q&A, send them to Qwen
+```
+
+Cosine similarity compares the directions of two vectors. PostgreSQL ranks every indexed passage in the selected scope by pgvector cosine distance. The app reports `1 - distance`, rounded to four decimal places. A higher score means the directions are closer.
+
+Q&A uses the search results as evidence when searching across the library or when a selected document exceeds the evidence budget. The backend assigns each supplied passage an ID and asks Qwen for answer text and supporting IDs. It checks that each returned ID exists and maps it to the original page. When Qwen returns no supporting IDs, the UI says it found insufficient evidence. Valid IDs alone cannot establish that the cited passage supports the answer, so check the source text when evaluating the system.
+
+For “How many questions are in this PDF?”, select one worksheet in the search dropdown. [question_count.py](backend/question_count.py) scans every page's selectable text for explicit question labels and numbered exercise lines containing a question mark. It cites the pages where those lines appear. The SQL worksheet has 7 labeled questions and 5 other numbered question prompts. A line with multiple questions counts as one prompt. This rule applies to worksheets with recognizable question labels and selectable text.
+
+For other questions about a selected short PDF, Qwen receives all indexed passages in page order. This supports questions that need evidence from several sections and works with previously indexed scanned pages as well. The app uses an 8,000-byte evidence budget (including a per-passage allowance) as an estimate for the model's context window. Reading a full PDF takes longer on CPU because the model must process more text. Longer documents and library-wide questions use the top-three retrieval flow, which can miss evidence needed for an exhaustive answer.
+
+An inventory question such as “How many documents are in the system, what are they about, and how many questions do they have?” uses PostgreSQL for the number of indexed documents and evaluates each PDF individually. Recognizable worksheet headings supply a cited outline, and explicit numbering supplies a count. The Merise worksheet has 16 numbered tasks across four exercises. The SQL worksheet has 12 numbered question prompts. For PDFs without recognizable headings, a short indexed PDF can get a model-generated summary. Unsupported counts are reported as unavailable.
+
+## Reproduce the PFE demo
+
+Use the [PFE evaluation baseline](evaluation/README.md) to rerun the same queries, compare source pages and answer checks, and record response times. The runner uses a temporary library so it can measure a repeatable corpus independently of your normal uploads.
+
+1. Upload `TP_SQL_Jointures_Transactions.pdf` and `ex_analyse_mersie.pdf` from Downloads. Check the page and passage counts.
+2. Search all documents for “Quel est le nom de la coopérative féminine qui produit de l’huile d’argan ?” Check whether page 1 of `ex_analyse_mersie.pdf` appears in the top three.
+3. Ask the same question and verify that the answer names Tifawin and cites the original page. Click the citation.
+4. Ask what tool is used in the SQL exercise and check the cited page in the SQL PDF.
+5. Ask “Quelle est la masse de Neptune ?” to test how Q&A handles a question outside this collection.
+6. Restart the API and repeat a search. For the OCR demo, upload an image-only PDF and check that the library shows the OCR page count and the text can be found.
+
+For the report, record the expected source page, whether it appeared in the top three, and whether the cited passage supported the answer. For scans, compare a few extracted lines with the original image before interpreting retrieval results.
+
+### Initial verification
+
+| Check | Observed result |
+| --- | --- |
+| Upload both original PDFs | SQL exercise yielded 9 passages and Merise yielded 11. Each has 3 pages. |
+| Search for the argan cooperative | Merise page 1 ranked first. Qwen answered “Tifawin” and cited page 1. |
+| Search for the SQL exercise tool | SQL page 1 ranked first. Qwen answered “SQL Server Management Studio (SSMS)” and cited page 1. |
+| Ask about Neptune | Qwen returned no supporting passages and the API returned no answer. |
+| Read the library after restarting the app | Both indexed PDFs were still available. |
+| Rasterize Merise page 1 and extract it with OCR | Tesseract recovered 5 passages, including the cooperative’s name. The original PDF was used as the text reference. |
+
+The original extraction exercise also runs independently:
+
+```bash
+backend/.venv/bin/python backend/inspect_pdf.py "/path/to/document.pdf"
+```
+
+## Configuration and scope
+
+| Variable | Default |
+| --- | --- |
+| `IDMS_DB_PASSWORD` | Required in `.env` or the shell |
+| `IDMS_DB_NAME` | `idms` |
+| `IDMS_DB_PORT` | `5432` |
+| `IDMS_DATA_DIR` | `data/` in the project root |
+| `IDMS_OLLAMA_URL` | `http://127.0.0.1:11434` |
+| `IDMS_EMBED_MODEL` | `embeddinggemma:latest` |
+| `IDMS_CHAT_MODEL` | `qwen3:4b-instruct` |
+| `IDMS_OCR_LANG` | `eng+fra` |
+
+Use this version with a small library on localhost. Uploads are capped at 20 MB and 100 pages per PDF. The OCR fallback runs on pages with images and no extracted text. Pages with some embedded text and additional scanned content can therefore produce partial extraction. Results depend on scan quality and document layout. After changing the embedding model, re-upload documents so their passages use the same model as the query. Ollama may pause while switching between embedding and chat models on a machine configured to load one model at a time.
+
+## References
+
+- [pypdf text extraction](https://pypdf.readthedocs.io/en/stable/user/extract-text.html)
+- [Tesseract command-line usage](https://tesseract-ocr.github.io/tessdoc/Command-Line-Usage.html)
+- [FastAPI file uploads](https://fastapi.tiangolo.com/tutorial/request-files/)
+- [Ollama embedding API](https://docs.ollama.com/api/embed) and [Ollama chat API](https://docs.ollama.com/api/chat)
