@@ -25,7 +25,7 @@ Keep Ollama running. The quick run embeds text and executes the deterministic wo
 
 The runner emits JSON lines with timing, answer text, and source passages. A nonzero exit means a check failed or the app could not complete a case. The answer checks use keywords and a count pattern, so review the cited passages manually before marking an answer as supported. Save the exact query, expected pages, observed pages, answer verdict, and elapsed time when you compare future versions.
 
-The full run still checks for SSMS in `direct_lookup`. This known failure causes a nonzero exit because the first passage that mentions SSMS ranks fourth and only three passages reach Qwen.
+The full run checks for SSMS in `direct_lookup`. In the recorded baseline, the first passage mentioning SSMS ranked fourth and only three passages reached Qwen. Hybrid search now combines cosine and keyword ranks and returns up to eight passages in search. The hybrid Q&A path sends up to five of those passages within a 6,000-byte evidence budget.
 
 ### Access-control tests
 

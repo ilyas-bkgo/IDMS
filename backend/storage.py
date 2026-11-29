@@ -7,7 +7,8 @@ from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 
-from sqlalchemy import create_engine, delete, func, insert, select
+from sqlalchemy import Text, cast, create_engine, delete, func, insert, literal_column, or_, select
+from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
 import audit
@@ -131,39 +132,68 @@ def short_document_passages(document_id, user, byte_budget=8_000):
         return [dict(row) for row in db.execute(statement).mappings()]
 
 
-def rank_passages(question_vector, user, document_id=None, limit=3):
-    scope = _visible_passages(user, document_id).where(Document.embedding_model == EMBED_MODEL).subquery()
+def _lexical_match(text, question, language):
+    config = literal_column(f"'{language}'::regconfig")
+    vector = func.to_tsvector(config, text)
+    # Match any query lexeme so a question can find a passage by its key terms.
+    terms = cast(func.replace(cast(func.plainto_tsquery(config, question), Text), " & ", " | "), TSQUERY)
+    return vector.bool_op("@@")(terms), func.ts_rank_cd(vector, terms)
+
+
+def rank_passages(question_vector, user, document_id=None, limit=8, *, question=""):
+    if limit == 0:
+        return []
+    scope = _visible_passages(user, document_id).where(Document.embedding_model == EMBED_MODEL)
+    pool_size = max(8, limit) if limit > 0 else None
 
     with database() as db:
-        # An empty scope returned no results even if the query vector was invalid.
         if len(question_vector) != EMBEDDING_DIMENSIONS or not all(
             math.isfinite(component) for component in question_vector
         ):
-            if not db.scalar(select(select(scope.c.id).exists())):
+            if not db.scalar(select(scope.exists())):
                 return []
             if len(question_vector) != EMBEDDING_DIMENSIONS:
                 raise ModelError("Stored vectors have incompatible dimensions. Re-index the documents.")
             raise ModelError("An embedding could not be compared.")
 
-        # pgvector ranks only the permitted input, and LIMIT applies to it.
-        # Passage IDs preserve the previous tie-breaking order.
-        distance = scope.c.vector.cosine_distance(question_vector)
-        statement = select(
-            scope.c.document_id, scope.c.name, scope.c.page, scope.c.text, distance.label("distance"),
-        ).order_by(
-            # Undefined distances still raise the previous error.
-            (distance == math.nan).desc(), distance, scope.c.id,
+        # Each branch applies the same SQL visibility predicate before assigning ranks.
+        distance = Passage.vector.cosine_distance(question_vector)
+        vector_order = ((distance == math.nan).desc(), distance, Passage.id)
+        semantic = scope.with_only_columns(
+            Passage.id, distance.label("distance"), func.row_number().over(order_by=vector_order).label("rank"),
+        ).order_by(*vector_order).limit(pool_size).cte("semantic")
+
+        french_match, french_score = _lexical_match(Passage.text, question, "french")
+        simple_match, simple_score = _lexical_match(Passage.text, question, "simple")
+        lexical_score = func.coalesce(func.nullif(french_score, 0), simple_score)
+        lexical = scope.with_only_columns(
+            Passage.id, func.rank().over(order_by=lexical_score.desc()).label("rank"),
+        ).where(or_(french_match, simple_match)).order_by(
+            lexical_score.desc(), Passage.id,
+        ).limit(pool_size).cte("lexical")
+
+        # RRF merges rank positions. The API score remains cosine similarity.
+        fusion = (
+            func.coalesce(1.0 / (60 + semantic.c.rank), 0)
+            + func.coalesce(1.0 / (60 + lexical.c.rank), 0)
         )
-        if limit >= 0:
-            statement = statement.limit(max(1, limit))
+        best_distance = select(semantic.c.distance).where(semantic.c.rank == 1).scalar_subquery()
+        statement = scope.with_only_columns(
+            Passage.document_id, Document.name, Passage.page, Passage.text,
+            distance.label("distance"), best_distance.label("best_distance"),
+        ).outerjoin(semantic, semantic.c.id == Passage.id).outerjoin(lexical, lexical.c.id == Passage.id).where(
+            or_(semantic.c.id.is_not(None), lexical.c.id.is_not(None)),
+        ).order_by(fusion.desc(), distance, Passage.id)
+        if limit > 0:
+            statement = statement.limit(limit)
         rows = db.execute(statement).mappings().all()
 
-    if rows and not math.isfinite(rows[0]["distance"]):
+    if rows and not math.isfinite(rows[0]["best_distance"]):
         raise ModelError("An embedding could not be compared.")
     return [
         {key: row[key] for key in ("document_id", "name", "page", "text")}
         | {"score": round(1 - row["distance"], 4)}
-        for row in rows[:limit]
+        for row in (rows if limit > 0 else rows[:limit])
     ]
 
 

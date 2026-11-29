@@ -26,6 +26,8 @@ from question_routes import answer_metadata
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_MODEL_PASSAGES = 5
+MODEL_EVIDENCE_BYTES = 6_000
 SignedInUser = Annotated[CurrentUser, Depends(require_user)]
 
 
@@ -171,7 +173,20 @@ def retrieve(query: Query, user: CurrentUser):
     if not storage.list_documents(user):
         return []
     vector = ollama_client.embed([query.question])[0]
-    return storage.rank_passages(vector, user, document_id)
+    return storage.rank_passages(vector, user, document_id, question=query.question)
+
+
+def model_evidence(sources):
+    # Leave room for the prompt, the question and the answer in the 4096-token context.
+    selected = []
+    remaining = MODEL_EVIDENCE_BYTES
+    for source in sources[:MAX_MODEL_PASSAGES]:
+        text = source["text"].encode("utf-8")[:max(0, remaining - 40)].decode("utf-8", errors="ignore")
+        if not text:
+            break
+        selected.append(source | {"text": text})
+        remaining -= len(text.encode("utf-8")) + 40
+    return selected
 
 
 def audit_query(action: str, query: Query, user: CurrentUser):
@@ -220,4 +235,4 @@ def ask(query: Query, user: SignedInUser):
     sources = retrieve(query, user)
     if not sources:
         return {"answer": None, "sources": []}
-    return ollama_client.answer(query.question, sources)
+    return ollama_client.answer(query.question, model_evidence(sources))

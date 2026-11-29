@@ -90,6 +90,10 @@ class Document(Base):
 
 class Passage(Base):
     __tablename__ = "passages"
+    __table_args__ = (
+        Index("ix_passages_fts_french", text("to_tsvector('french'::regconfig, text)"), postgresql_using="gin"),
+        Index("ix_passages_fts_simple", text("to_tsvector('simple'::regconfig, text)"), postgresql_using="gin"),
+    )
 
     # This key replaces SQLite's implicit rowid for stable passage ordering.
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
