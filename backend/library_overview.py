@@ -69,7 +69,8 @@ def _dossier_overview(question: str, user) -> dict | None:
         r"combien de documents contient le dossier ([a-z0-9-]+)", question
     )
     member_match = re.fullmatch(
-        r"qui est affecté au dossier ([a-z0-9-]+)", question
+        r"(?:qui est affect[ée] au dossier|[aà] qui j['’ ]ai affect[ée]r?(?: le dossier)?) ([a-z0-9-]+)",
+        question,
     )
     match = count_match or member_match
     if match is None:

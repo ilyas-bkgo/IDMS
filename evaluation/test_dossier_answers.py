@@ -63,5 +63,7 @@ def test_dossier_questions_share_the_workspace_access_rules(library):
         employee, "Combien de documents contient le dossier CNT-999 ?",
     )
     assert ask(admin, "Qui est affecté au dossier CNT-001 ?") == "alice"
+    assert ask(admin, "a qui j ai affecter CNT-001") == "alice"
+    assert ask(admin, "À qui j’ai affecté le dossier CNT-001 ?") == "alice"
     assert "réservée" in ask(employee, "Qui est affecté au dossier CNT-001 ?")
     assert not sent
