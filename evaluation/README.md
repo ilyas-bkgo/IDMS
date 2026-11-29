@@ -24,6 +24,17 @@ Keep Ollama running. The quick run embeds text and executes the deterministic wo
 
 The runner emits JSON lines with timing, answer text, and source passages. A nonzero exit means a check failed or the app could not complete a case. The answer checks use keywords and a count pattern, so review the cited passages manually before marking an answer as supported. Save the exact query, expected pages, observed pages, answer verdict, and elapsed time when you compare future versions.
 
+### Access-control tests
+
+From the project root with PostgreSQL running:
+
+```bash
+backend/.venv/bin/python -m pip install -r evaluation/requirements-test.txt
+backend/.venv/bin/python -m pytest -q
+```
+
+The access-control tests sign in through the API and use a fresh PostgreSQL database per test. Fixed embeddings make the search order predictable, and a fake Ollama response records which passages reach Q&A. Ollama can stay stopped.
+
 ## Observed before the evaluation
 
 The combined summary-and-count question in the browser returned a relevant summary but gave **15** numbered questions. The worksheet's counting convention gives **12**. Record this as a count failure even if the summary passes. The standalone counting question returned **12** with links to pages 2 and 3.
