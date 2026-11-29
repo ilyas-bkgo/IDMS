@@ -1,6 +1,5 @@
 """HTTP entry points for the local document library."""
 
-import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -23,17 +22,11 @@ from dossiers import router as dossier_router
 from library_overview import overview
 from permissions import Confidentiality
 from question_count import count_questions
+from question_routes import answer_metadata
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 SignedInUser = Annotated[CurrentUser, Depends(require_user)]
-CONFIDENTIALITY_QUESTION = re.compile(
-    r"(?:what is (?:the confidentiality(?: level)? of this (?:document|pdf)|"
-    r"this (?:document|pdf)'s confidentiality(?: level)?)|"
-    r"who can (?:access|read|open) this (?:document|pdf)|"
-    r"is this (?:document|pdf) (?:restricted|company-wide|department-only|"
-    r"accessible to (?:the )?(?:whole company|(?:its|the) department)(?: or (?:its|the)?\s*department)?(?: or restricted)?))"
-)
 
 
 class FrontendFiles(StaticFiles):
@@ -206,37 +199,9 @@ def ask(query: Query, user: SignedInUser):
     if query.document_id:
         document_id = query.document_id.hex
 
-        question = query.question.casefold().rstrip("?. ")
-
-        if CONFIDENTIALITY_QUESTION.fullmatch(question):
-            documents = storage.list_documents(user, document_id=document_id)
-            if not documents:
-                raise HTTPException(404, "Document not found.")
-            document = documents[0]
-            if document["dossier_id"] is not None:
-                answer = "Dossier access. Only admins and members of this dossier can open this PDF."
-            elif document["confidentiality"] == "company":
-                answer = "Company-wide. Any signed-in user can access this PDF."
-            elif document["confidentiality"] == "department":
-                department = document["department_name"]
-                answer = (f"Department only. Members of {department} and admins can access this PDF."
-                          if department else "Department only. This PDF has no assigned department, so only admins can access it.")
-            else:
-                answer = "Restricted. Only admins and users explicitly granted access can open this PDF."
-            return {"answer": answer, "sources": []}
-
-        if question in {
-            "how many pages are in this pdf",
-            "how many pages does this pdf have",
-        }:
-            pages = storage.document_page_count(document_id, user)
-            if pages is None:
-                raise HTTPException(404, "Document not found.")
-            unit = "page" if pages == 1 else "pages"
-            return {
-                "answer": f"This pdf has {pages} {unit}.",
-                "sources": [],
-            }
+        metadata = answer_metadata(query.question, document_id, user)
+        if metadata is not None:
+            return metadata
 
         result = overview(query.question, document_id, user)
 
