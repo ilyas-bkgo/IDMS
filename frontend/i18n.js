@@ -1,4 +1,9 @@
 const french = {
+  "Citations": "Citations",
+  "Not found in your documents": "Introuvable dans vos documents",
+  "Try Find passages to explore related text.": "Essayez « Trouver des passages » pour explorer les textes liés.",
+  "Could not copy the answer.": "Impossible de copier la réponse.",
+  "Open {name}, page {page}": "Ouvrir {name}, page {page}",
   "Response mode": "Mode de réponse",
   "Ask gives a written answer with sources. Find shows matching passages only.": "Poser une question donne une réponse avec ses sources. La recherche affiche uniquement les passages correspondants.",
   "Send": "Envoyer",
@@ -225,6 +230,11 @@ const french = {
 };
 
 const arabic = {
+  "Citations": "المراجع",
+  "Not found in your documents": "لم يُعثر عليه في مستنداتك",
+  "Try Find passages to explore related text.": "جرّب «البحث عن المقاطع» لاستكشاف النصوص ذات الصلة.",
+  "Could not copy the answer.": "تعذّر نسخ الإجابة.",
+  "Open {name}, page {page}": "فتح {name}، الصفحة {page}",
   "Response mode": "وضع الإجابة",
   "Ask gives a written answer with sources. Find shows matching passages only.": "طرح سؤال يعطي إجابة مكتوبة مع المصادر. البحث يعرض المقاطع المطابقة فقط.",
   "Send": "إرسال",

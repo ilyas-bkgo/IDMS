@@ -153,7 +153,7 @@ function clearSession(message = "") {
   accountSessions = [];
   el("active-sessions").replaceChildren();
   el("revoke-other-sessions").disabled = true;
-  el("answer").querySelector("p").textContent = "";
+  clearAnswer();
   el("account-name").textContent = "";
   for (const id of ["profile-name", "profile-email", "profile-role", "profile-departments"]) el(id).textContent = "";
   el("account-avatar").textContent = "";
@@ -550,8 +550,7 @@ async function changeDocument(doc, button, method, suffix = "", body) {
     await send(`/api/documents/${doc.id}${suffix}`, method, body);
     el("submitted-question").hidden = true;
     el("submitted-question").textContent = "";
-    el("answer").hidden = true;
-    el("answer").querySelector("p").textContent = "";
+    clearAnswer();
     el("results").replaceChildren();
     await refreshLibrary();
     el("document-status").textContent = method === "DELETE" ? t("PDF deleted.") : t("Confidentiality updated.");
@@ -966,6 +965,49 @@ function userForm(title, control, action, work) {
   return form;
 }
 
+function clearAnswer() {
+  el("answer").hidden = true;
+  el("no-answer").hidden = true;
+  el("answer-text").textContent = "";
+  el("answer-citations").replaceChildren();
+  el("answer-copy-status").textContent = "";
+}
+
+el("copy-answer").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(el("answer-text").textContent);
+    el("answer-copy-status").textContent = t("Copied.");
+  } catch {
+    el("answer-copy-status").textContent = t("Could not copy the answer.");
+  }
+});
+
+function appendSource(source, index, mode) {
+  const card = node("article");
+  const link = pdfLink(source.document_id, "", source.page);
+  const heading = node("span", null, "source-heading");
+  const name = node("strong", source.name);
+  name.dir = "auto";
+  const page = node("span", t("page {page}", { page: source.page }), "badge citation");
+  heading.append(name, page);
+  link.append(heading);
+  if (mode === "search") link.append(node("small", t("Cosine similarity {score}", { score: source.score.toFixed(3) })));
+  const excerpt = node("p", source.text);
+  excerpt.dir = "auto";
+  link.append(excerpt);
+  card.append(link);
+  el("results").append(card);
+
+  if (mode === "ask" && !el("answer").hidden) {
+    const item = node("li");
+    const citation = pdfLink(source.document_id, String(index + 1), source.page);
+    citation.classList.add("badge", "citation");
+    citation.setAttribute("aria-label", t("Open {name}, page {page}", { name: source.name, page: source.page }));
+    item.append(citation);
+    el("answer-citations").append(item);
+  }
+}
+
 el("question").addEventListener("keydown", event => {
   if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
   event.preventDefault();
@@ -989,28 +1031,21 @@ el("query").addEventListener("submit", async event => {
   setButtonBusy(submitter, true);
   el("query-loading").hidden = false;
   el("results").replaceChildren();
-  el("answer").hidden = true;
+  clearAnswer();
   el("assistant-output").scrollTop = 0;
   el("query-status").textContent = mode === "ask" ? t("Retrieving passages and asking the local model…") : t("Ranking passages…");
   try {
     const result = await send(`/api/${mode}`, "POST", { question, document_id: el("scope").value || null });
     el("query-status").textContent = "";
     if (mode === "ask") {
-      el("answer").hidden = false;
-      el("answer").querySelector("p").textContent = result.answer ?? t("The retrieved passages don’t provide enough evidence.");
-      reveal(el("answer"));
+      el("answer-text").textContent = result.answer ?? "";
+      el("answer").hidden = !result.answer;
+      el("no-answer").hidden = Boolean(result.answer);
+      reveal(el("answer"), el("no-answer"));
     } else if (!result.sources.length) {
       el("query-status").textContent = t("There are no indexed passages for this selection.");
     }
-    for (const source of result.sources) {
-      const card = node("article");
-      card.append(pdfLink(source.document_id, `${source.name} · ${t("page {page}", { page: source.page })}`, source.page));
-      if (mode === "search") card.append(node("small", t("Cosine similarity {score}", { score: source.score.toFixed(3) })));
-      const excerpt = node("p", source.text);
-      excerpt.dir = "auto";
-      card.append(excerpt);
-      el("results").append(card);
-    }
+    result.sources.forEach((source, index) => appendSource(source, index, mode));
     if (result.sources.length) reveal(...el("results").children);
   } catch (error) {
     report(error, "query-status");

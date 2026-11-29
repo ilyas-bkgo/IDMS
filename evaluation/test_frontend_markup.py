@@ -57,3 +57,12 @@ def test_composer_has_native_mode_controls_one_submit_and_a_hint():
     assert markup.by_id("query-mode-hint")
     assert any(tag == "fieldset" and attrs.get("aria-describedby") == "query-mode-hint"
                for (tag, attrs), _ in markup.elements)
+
+
+def test_answer_markup_supports_citations_copy_and_empty_state():
+    markup = FrontendMarkup()
+    assert markup.by_id("copy-answer")[0]["type"] == "button"
+    assert markup.by_id("answer-citations")[0]["aria-label"] == "Citations"
+    assert markup.by_id("answer-text")[0]["dir"] == "auto"
+    empty, _ = markup.by_id("no-answer")
+    assert empty["role"] == "status" and "hidden" in empty

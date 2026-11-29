@@ -220,7 +220,7 @@ td:last-child { min-width: 156px; }
   overflow-wrap: anywhere;
 }
 .indexing-help:hover .indexing-error, .indexing-help:focus-within .indexing-error { display: block; }
-a.badge.citation { background: var(--accent-wash); color: var(--accent); }
+.badge.citation { background: var(--accent-wash); color: var(--accent); }
 #empty-library { margin: 18px 20px; }
 dialog { width: min(460px, calc(100% - 28px)); color: inherit; box-shadow: 0 18px 60px #20211f33; }
 dialog::backdrop { background: var(--backdrop); }
@@ -252,6 +252,12 @@ a { color: var(--accent); font-weight: 650; }
 .status:empty { display: none; }
 #answer { background: var(--answer); border-radius: 8px; margin: 16px 0; padding: 16px; overflow-wrap: anywhere; }
 #answer p, article p { white-space: pre-wrap; margin: 8px 0 0; }
+.answer-heading, .source-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.answer-heading button { margin: 0; }
+#answer-citations { display: flex; flex-wrap: wrap; gap: 6px; }
+#answer-citations li { border: 0; padding: 0; }
+#no-answer { margin-block: 16px; }
+#no-answer p { margin-block-end: 0; color: var(--muted); }
 #submitted-question {
   width: fit-content;
   max-width: 85%;
@@ -579,14 +585,20 @@ button.dossier-item[aria-pressed="true"] {
 .assistant-scope select { margin: 0; }
 .assistant-actions button, .assistant-scope select { min-block-size: 40px; }
 .assistant-actions button, .assistant-drawer-header button { margin-top: 0; }
-#assistant-content article {
-  margin-top: 10px;
+#assistant-content article { margin-block-start: 10px; padding: 0; border: 0; }
+#results article > a {
+  display: block;
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
+#results article > a:hover strong { text-decoration: underline; }
+#results article > a p { color: var(--ink); font-weight: 400; }
+.source-heading strong { min-inline-size: 0; }
+.source-heading + small { margin-block-start: 5px; }
 #assistant-drawer {
   display: flex;
   flex-direction: column;
