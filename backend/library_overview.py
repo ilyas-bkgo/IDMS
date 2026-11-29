@@ -7,6 +7,7 @@ from sqlalchemy import distinct, func, select
 
 import ollama_client
 import storage
+from dossiers import list_dossier_people, list_dossiers
 from models import Dossier, DossierMember, User
 from permissions import can_manage_department, is_admin
 from question_count import inspect_worksheet
@@ -53,8 +54,68 @@ def _assignment_overview(question: str, user) -> dict | None:
     return {"answer": answer, "sources": []}
 
 
+def _dossier_overview(question: str, user) -> dict | None:
+    question = " ".join(question.casefold().split()).rstrip(" ?.")
+
+    if question == "quels dossiers puis-je consulter":
+        dossiers = list_dossiers(user)
+        lines = [f"• {d.reference} — {d.title}" for d in dossiers]
+        return {
+            "answer": "\n".join(lines) if lines else "Aucun dossier accessible.",
+            "sources": [],
+        }
+
+    count_match = re.fullmatch(
+        r"combien de documents contient le dossier ([a-z0-9-]+)", question
+    )
+    member_match = re.fullmatch(
+        r"qui est affecté au dossier ([a-z0-9-]+)", question
+    )
+    match = count_match or member_match
+    if match is None:
+        return None
+
+    reference = match.group(1)
+    matches = [
+        d for d in list_dossiers(user)
+        if d.reference.casefold() == reference
+    ]
+
+    if not matches:
+        return {"answer": "Aucun dossier accessible avec cette référence.", "sources": []}
+    if len(matches) > 1:
+        return {"answer": "Plusieurs dossiers accessibles ont cette référence.", "sources": []}
+
+    dossier = matches[0]
+
+    if count_match:
+        documents = storage.list_documents(user)
+        total = sum(doc["dossier_id"] == dossier.id for doc in documents)
+        return {
+            "answer": f"Documents accessibles dans {dossier.reference} : {total}.",
+            "sources": [],
+        }
+
+    if not dossier.can_manage:
+        return {
+            "answer": "La liste des membres est réservée aux personnes qui gèrent ce dossier.",
+            "sources": [],
+        }
+
+    people = list_dossier_people(dossier.id, user)
+    names = [person.name for person in people if person.is_member]
+    return {
+        "answer": ", ".join(names) if names else "Aucun membre affecté à ce dossier.",
+        "sources": [],
+    }
+
+
 def overview(question: str, document_id: str | None, user) -> dict | None:
     if document_id is None:
+        dossier_answer = _dossier_overview(question, user)
+        if dossier_answer is not None:
+            return dossier_answer
+
         assignments = _assignment_overview(question, user)
         if assignments is not None:
             return assignments

@@ -3,7 +3,7 @@
 from sqlalchemy import select
 
 import storage
-from models import Department, Dossier, DossierMember, User
+from models import Department, Document, Dossier, DossierMember, User
 from test_access_control import library, password_hash
 
 
@@ -33,4 +33,35 @@ def test_assignment_count_respects_roster_scope_and_counts_unique_active_employe
         response = sign_in(role).post("/api/ask", json={"question": question})
         assert response.status_code == 200
         assert response.json() == {"answer": expected, "sources": []}
+    assert not sent
+
+
+def test_dossier_questions_share_the_workspace_access_rules(library):
+    docs, users, sign_in, sent = library
+    with storage.database() as db:
+        department_id = db.scalar(select(Department.id).where(Department.name == "Sales"))
+        for reference, member, pdf in (("CNT-001", "alice", "sales"), ("CNT-002", "peer", "restricted")):
+            dossier = Dossier(reference=reference, title="Dossier fictif",
+                              department_id=department_id, created_by=users["admin"])
+            db.add(dossier)
+            db.flush()
+            db.add(DossierMember(dossier_id=dossier.id, user_id=users[member]))
+            db.get(Document, docs[pdf]).dossier_id = dossier.id
+
+    employee = sign_in("alice")
+    admin = sign_in("admin")
+
+    def ask(client, question):
+        response = client.post("/api/ask", json={"question": question})
+        assert response.status_code == 200
+        assert response.json()["sources"] == []
+        return response.json()["answer"]
+
+    assert ask(employee, "Quels dossiers puis-je consulter ?") == "• CNT-001 — Dossier fictif"
+    assert ask(employee, "Combien de documents contient le dossier CNT-001 ?") == "Documents accessibles dans CNT-001 : 1."
+    assert ask(employee, "Combien de documents contient le dossier CNT-002 ?") == ask(
+        employee, "Combien de documents contient le dossier CNT-999 ?",
+    )
+    assert ask(admin, "Qui est affecté au dossier CNT-001 ?") == "alice"
+    assert "réservée" in ask(employee, "Qui est affecté au dossier CNT-001 ?")
     assert not sent
