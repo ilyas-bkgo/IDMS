@@ -38,6 +38,13 @@ def normalize_email(email: str) -> str:
     return email.strip().casefold()
 
 
+def validate_email(email: str) -> str:
+    email = normalize_email(email)
+    if email.count("@") != 1 or not all(email.split("@")) or any(char.isspace() for char in email):
+        raise ValueError("Enter a valid email address.")
+    return email
+
+
 def hash_password(password: str) -> str:
     if not 1 <= len(password) <= MAX_PASSWORD_LENGTH:
         raise ValueError(f"Use a password between 1 and {MAX_PASSWORD_LENGTH} characters.")

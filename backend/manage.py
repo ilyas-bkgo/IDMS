@@ -7,16 +7,14 @@ from warnings import catch_warnings, simplefilter
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
-from auth import hash_password, normalize_email
+from auth import hash_password, validate_email
 from models import User
 from storage import database
 
 
 def create_admin(email: str, name: str, password: str) -> None:
-    email = normalize_email(email)
+    email = validate_email(email)
     name = name.strip()
-    if email.count("@") != 1 or not all(email.split("@")) or any(char.isspace() for char in email):
-        raise ValueError("Enter a valid email address.")
     if not name:
         raise ValueError("Enter an admin name.")
     encoded_password = hash_password(password)

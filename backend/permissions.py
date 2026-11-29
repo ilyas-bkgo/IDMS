@@ -11,7 +11,12 @@ from models import Document, RestrictedAccess, UserDepartment
 if TYPE_CHECKING:
     from auth import CurrentUser
 
+Role = Literal["admin", "manager", "employee"]
 Confidentiality = Literal["company", "department", "restricted"]
+
+
+def is_admin(user: CurrentUser) -> bool:
+    return user.role == "admin"
 
 
 def department_member(user: CurrentUser, department_id):
@@ -24,7 +29,7 @@ def department_member(user: CurrentUser, department_id):
 def visible_documents(user: CurrentUser):
     """Return a SELECT of document IDs that can be used inside other queries."""
     statement = select(Document.id)
-    if user.role == "admin":
+    if is_admin(user):
         return statement
 
     named = select(RestrictedAccess.document_id).where(
@@ -39,7 +44,7 @@ def visible_documents(user: CurrentUser):
 
 
 def can_manage_department(user: CurrentUser, department_id):
-    if user.role == "admin":
+    if is_admin(user):
         return true()
     if user.role == "manager":
         return department_member(user, department_id)
