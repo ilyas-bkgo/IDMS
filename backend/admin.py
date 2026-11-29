@@ -1,15 +1,16 @@
 """Account and department operations available to authenticated admins."""
 
+from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, SecretStr, StringConstraints
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, ConfigDict, SecretStr, StringConstraints
 from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from auth import CurrentUser, hash_password, require_user, validate_email
-from models import Department, Document, RestrictedAccess, Session, User, UserDepartment
+from models import AuditLog, Department, Document, RestrictedAccess, Session, User, UserDepartment
 from permissions import Role, is_admin
 from storage import database
 
@@ -21,6 +22,47 @@ def require_admin(user: Annotated[CurrentUser, Depends(require_user)]) -> None:
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class AuditRecord(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int | None
+    action: str
+    document_id: str | None
+    dossier_id: int | None
+    detail: str
+    created_at: datetime
+
+
+@router.get("/audit")
+def list_audit(
+    user_id: int | None = None,
+    action: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[AuditRecord]:
+    # Interpret timestamps without an explicit offset as UTC.
+    if date_from is not None and date_from.tzinfo is None:
+        date_from = date_from.replace(tzinfo=timezone.utc)
+    if date_to is not None and date_to.tzinfo is None:
+        date_to = date_to.replace(tzinfo=timezone.utc)
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HTTPException(422, "date_from must be on or before date_to.")
+    statement = select(AuditLog)
+    for column, value in ((AuditLog.user_id, user_id), (AuditLog.action, action)):
+        if value is not None:
+            statement = statement.where(column == value)
+    if date_from is not None:
+        statement = statement.where(AuditLog.created_at >= date_from)
+    if date_to is not None:
+        statement = statement.where(AuditLog.created_at <= date_to)
+    statement = statement.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).offset(offset).limit(limit)
+    with database() as db:
+        return [AuditRecord.model_validate(row) for row in db.scalars(statement)]
 
 
 class CreateUser(BaseModel):

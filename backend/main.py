@@ -140,7 +140,7 @@ def upload(
 
 @app.get("/api/documents/{document_id}/pdf")
 def open_pdf(document_id: UUID, user: SignedInUser):
-    name = storage.document_name(document_id.hex, user)
+    name = storage.audit_read("pdf_open", user, document_id.hex)
     if name is None:
         raise HTTPException(404, "Document not found.")
     return FileResponse(
@@ -175,21 +175,29 @@ def update_confidentiality(document_id: UUID, update: ConfidentialityUpdate, use
 
 def retrieve(query: Query, user: CurrentUser):
     document_id = query.document_id.hex if query.document_id else None
-    if document_id and storage.document_name(document_id, user) is None:
-        raise HTTPException(404, "Document not found.")
     if not storage.list_documents(user):
         return []
     vector = ollama_client.embed([query.question])[0]
     return storage.rank_passages(vector, user, document_id)
 
 
+def audit_query(action: str, query: Query, user: CurrentUser):
+    document_id = query.document_id.hex if query.document_id else None
+    name = storage.audit_read(action, user, document_id, detail=query.question)
+    if document_id is not None and name is None:
+        raise HTTPException(404, "Document not found.")
+    return name
+
+
 @app.post("/api/search")
 def search(query: Query, user: SignedInUser):
+    audit_query("search", query, user)
     return {"sources": retrieve(query, user)}
 
 
 @app.post("/api/ask")
 def ask(query: Query, user: SignedInUser):
+    name = audit_query("ask", query, user)
     if not query.document_id:
         result = overview(query.question, None, user)
         if result is not None:
@@ -197,9 +205,6 @@ def ask(query: Query, user: SignedInUser):
 
     if query.document_id:
         document_id = query.document_id.hex
-        name = storage.document_name(document_id, user)
-        if name is None:
-            raise HTTPException(404, "Document not found.")
 
         question = query.question.casefold().rstrip("?. ")
 

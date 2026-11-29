@@ -8,6 +8,7 @@ from pydantic import BaseModel, StringConstraints
 from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
+import audit
 from auth import CurrentUser, require_user
 from models import Department, Dossier, DossierMember, User, UserDepartment
 from permissions import can_manage_department, dossier_member, is_admin
@@ -116,6 +117,7 @@ def add_member(dossier_id: int, user_id: int, user: SignedInUser) -> Response:
             raise HTTPException(404, "Active user not found.")
         db.execute(insert(DossierMember).values(dossier_id=dossier_id, user_id=user_id)
                    .on_conflict_do_nothing(index_elements=[DossierMember.dossier_id, DossierMember.user_id]))
+        audit.record(db, "dossier_member_add", user_id=user.id, dossier_id=dossier_id, detail=f"member_id={user_id}")
     return Response(status_code=204)
 
 
@@ -126,4 +128,5 @@ def remove_member(dossier_id: int, user_id: int, user: SignedInUser) -> Response
         db.execute(delete(DossierMember).where(
             DossierMember.dossier_id == dossier_id, DossierMember.user_id == user_id,
         ))
+        audit.record(db, "dossier_member_remove", user_id=user.id, dossier_id=dossier_id, detail=f"member_id={user_id}")
     return Response(status_code=204)

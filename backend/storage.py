@@ -10,6 +10,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, delete, func, insert, select
 from sqlalchemy.orm import Session
 
+import audit
 from db_config import database_url
 from models import EMBEDDING_DIMENSIONS, Department, Document, Passage
 from ollama_client import EMBED_MODEL, ModelError
@@ -56,6 +57,7 @@ def save_document(
         ]
         if rows:
             db.execute(insert(Passage), rows)
+        audit.record(db, "document_upload", user_id=user.id, document_id=document_id, dossier_id=dossier_id)
 
 
 def list_documents(user, *, document_id=None):
@@ -81,10 +83,19 @@ def list_documents(user, *, document_id=None):
         ]
 
 
-def document_name(document_id, user):
-    statement = select(Document.name).where(Document.id == document_id, Document.id.in_(visible_documents(user)))
+def audit_read(action, user, document_id=None, *, detail=""):
+    """Log a read attempt after checking scoped document visibility in SQL."""
     with database() as db:
-        return db.scalar(statement)
+        dossier_id = name = None
+        if document_id is not None:
+            row = db.execute(select(Document.name, Document.dossier_id).where(
+                Document.id == document_id, Document.id.in_(visible_documents(user)),
+            )).one_or_none()
+            if row is None:
+                return None
+            name, dossier_id = row
+        audit.record(db, action, user_id=user.id, document_id=document_id, dossier_id=dossier_id, detail=detail)
+        return name
 
 
 def document_page_count(document_id: str, user) -> int | None:
@@ -192,4 +203,9 @@ def manage_document(document_id, user, *, confidentiality=None):
             return "department_required"
         else:
             document.confidentiality = confidentiality
+        audit.record(
+            db, "document_delete" if confidentiality is None else "confidentiality_change",
+            user_id=user.id, document_id=document_id, dossier_id=document.dossier_id,
+            detail=confidentiality or "",
+        )
     return "ok"

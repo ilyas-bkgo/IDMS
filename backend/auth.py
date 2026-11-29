@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, SecretStr
 from sqlalchemy import delete, func, select
 
+import audit
 from models import Session, User
 from storage import database
 
@@ -93,6 +94,8 @@ def login(credentials: Login, request: Request, response: Response) -> CurrentUs
         except (VerificationError, InvalidHashError):
             pass
     if not valid or not account or not account["is_active"]:
+        with database() as db:
+            audit.record(db, "login_failure", user_id=account["id"] if account else None)
         # Slow repeated guesses without keeping a database transaction open.
         sleep(0.25)
         raise HTTPException(401, "Invalid email or password.")
@@ -106,6 +109,7 @@ def login(credentials: Login, request: Request, response: Response) -> CurrentUs
             user_id=account["id"], token_hash=token_hash(token),
             expires_at=datetime.now(timezone.utc) + timedelta(seconds=SESSION_SECONDS),
         ))
+        audit.record(db, "login_success", user_id=account["id"])
     response.set_cookie(
         SESSION_COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="lax",
         secure=request.url.scheme == "https",
@@ -119,7 +123,11 @@ def logout(request: Request, response: Response) -> None:
     token = request.cookies.get(SESSION_COOKIE)
     if token:
         with database() as db:
-            db.execute(delete(Session).where(Session.token_hash == token_hash(token)))
+            user_id = db.scalar(delete(Session).where(
+                Session.token_hash == token_hash(token),
+            ).returning(Session.user_id))
+            if user_id is not None:
+                audit.record(db, "logout", user_id=user_id)
     response.delete_cookie(
         SESSION_COOKIE, httponly=True, samesite="lax", secure=request.url.scheme == "https",
     )
