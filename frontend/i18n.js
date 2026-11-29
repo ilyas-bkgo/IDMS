@@ -1,4 +1,7 @@
 const french = {
+  "Response mode": "Mode de réponse",
+  "Ask gives a written answer with sources. Find shows matching passages only.": "Poser une question donne une réponse avec ses sources. La recherche affiche uniquement les passages correspondants.",
+  "Send": "Envoyer",
   "Activity": "Activité",
   "User": "Utilisateur",
   "Action": "Action",
@@ -222,6 +225,9 @@ const french = {
 };
 
 const arabic = {
+  "Response mode": "وضع الإجابة",
+  "Ask gives a written answer with sources. Find shows matching passages only.": "طرح سؤال يعطي إجابة مكتوبة مع المصادر. البحث يعرض المقاطع المطابقة فقط.",
+  "Send": "إرسال",
   "Activity": "النشاط",
   "User": "المستخدم",
   "Action": "الإجراء",

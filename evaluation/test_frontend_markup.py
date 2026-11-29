@@ -41,3 +41,19 @@ def test_assistant_control_is_in_a_page_header_and_views_have_action_slots():
         for tag, parent in parents if tag == "section" and parent.get("id", "").endswith("-view")
     }
     assert views_with_actions == {"library-view", "dossiers-view", "settings-view", "admin-view"}
+
+
+def test_composer_has_native_mode_controls_one_submit_and_a_hint():
+    markup = FrontendMarkup()
+    radios = [
+        attrs for (tag, attrs), parents in markup.elements
+        if tag == "input" and attrs.get("name") == "query-mode"
+        and ("form", {"id": "query", "class": "assistant-composer"}) in parents
+    ]
+    assert {radio["value"] for radio in radios} == {"ask", "search"}
+    assert all(radio["type"] == "radio" for radio in radios)
+    assert next(radio["value"] for radio in radios if "checked" in radio) == "ask"
+    assert markup.by_id("send-query")[0]["type"] == "submit"
+    assert markup.by_id("query-mode-hint")
+    assert any(tag == "fieldset" and attrs.get("aria-describedby") == "query-mode-hint"
+               for (tag, attrs), _ in markup.elements)

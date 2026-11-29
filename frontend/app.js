@@ -343,7 +343,7 @@ async function refreshDepartments() {
 }
 
 function setQueryButtons(busy = false) {
-  for (const button of el("query").querySelectorAll("button")) button.disabled = busy || !el("query-loading").hidden || !librarySize || !user;
+  el("send-query").disabled = busy || !el("query-loading").hidden || !librarySize || !user;
 }
 
 let indexingPoll;
@@ -444,6 +444,7 @@ function askDocumentButton(doc) {
   ask.type = "button";
   ask.prepend(icon("spark"));
   ask.addEventListener("click", () => {
+    el("query").elements["query-mode"].value = "ask";
     el("scope").value = doc.id;
     openAssistant(ask);
   });
@@ -965,6 +966,12 @@ function userForm(title, control, action, work) {
   return form;
 }
 
+el("question").addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  if (!el("send-query").disabled) el("query").requestSubmit(el("send-query"));
+});
+
 el("query").addEventListener("submit", async event => {
   event.preventDefault();
   const question = el("question").value.trim();
@@ -972,13 +979,13 @@ el("query").addEventListener("submit", async event => {
     el("query-status").textContent = t("Enter a question or search phrase.");
     return;
   }
-  const mode = event.submitter?.value ?? "ask";
+  const mode = new FormData(el("query")).get("query-mode");
   el("submitted-question").textContent = question;
   el("submitted-question").hidden = false;
   el("question").value = "";
   reveal(el("submitted-question"));
   setQueryButtons(true);
-  const submitter = event.submitter ?? el("query").querySelector('button[value="ask"]');
+  const submitter = el("send-query");
   setButtonBusy(submitter, true);
   el("query-loading").hidden = false;
   el("results").replaceChildren();
