@@ -44,6 +44,26 @@ class UserDepartment(Base):
     department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"), primary_key=True)
 
 
+class Dossier(Base):
+    __tablename__ = "dossiers"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    reference: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"))
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("CURRENT_TIMESTAMP"),
+    )
+
+
+class DossierMember(Base):
+    __tablename__ = "dossier_members"
+
+    dossier_id: Mapped[int] = mapped_column(ForeignKey("dossiers.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+
+
 class Document(Base):
     __tablename__ = "documents"
     __table_args__ = (CheckConstraint(
@@ -65,6 +85,7 @@ class Document(Base):
     # An upload without an explicit access level should remain private.
     confidentiality: Mapped[str] = mapped_column(Text, server_default=text("'restricted'"))
     uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", name="fk_documents_uploader"))
+    dossier_id: Mapped[int | None] = mapped_column(ForeignKey("dossiers.id", name="fk_documents_dossier"))
 
 
 class Passage(Base):
