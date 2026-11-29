@@ -87,58 +87,55 @@ def document_page_count(document_id: str, user) -> int | None:
         return db.scalar(statement)
 
 
-def short_document_passages(document_id, user, byte_budget=8_000):
-    # Keep the same UTF-8 byte budget and per-passage allowance as SQLite.
-    byte_size = (
-        select(func.sum(func.octet_length(Passage.text) + 40))
-        .where(Passage.document_id == document_id)
-        .scalar_subquery()
-    )
+def _visible_passages(user, document_id):
+    # Build the permitted input to either passage query. Keep this as SQL
+    # so no text or vectors from hidden documents are loaded into Python.
     statement = (
-        select(Passage.document_id, Document.name, Passage.page, Passage.text)
+        select(Passage.id, Passage.document_id, Document.name, Passage.page, Passage.text, Passage.vector)
         .join(Document)
-        .where(
-            Passage.document_id == document_id,
-            Passage.document_id.in_(visible_documents(user)),
-            byte_size <= byte_budget,
-        )
-        .order_by(Passage.page, Passage.id)
+        .where(Passage.document_id.in_(visible_documents(user)))
     )
+    if document_id is not None:
+        statement = statement.where(Passage.document_id == document_id)
+    return statement
+
+
+def short_document_passages(document_id, user, byte_budget=8_000):
+    if document_id is None:
+        return []
+    # Sum the bytes of the visible passages before deciding whether the
+    # whole document fits. The budget and the returned text share one scope.
+    byte_size = func.sum(func.octet_length(Passage.text) + 40).over(partition_by=Passage.document_id)
+    scope = _visible_passages(user, document_id).add_columns(byte_size.label("byte_size")).subquery()
+    statement = select(scope.c.document_id, scope.c.name, scope.c.page, scope.c.text).where(
+        scope.c.byte_size <= byte_budget,
+    ).order_by(scope.c.page, scope.c.id)
     with database() as db:
         return [dict(row) for row in db.execute(statement).mappings()]
 
 
 def rank_passages(question_vector, user, document_id=None, limit=3):
-    filters = [
-        Document.embedding_model == EMBED_MODEL,
-        Passage.document_id.in_(visible_documents(user)),
-    ]
-    if document_id is not None:
-        filters.append(Passage.document_id == document_id)
+    scope = _visible_passages(user, document_id).where(Document.embedding_model == EMBED_MODEL).subquery()
 
     with database() as db:
         # An empty scope returned no results even if the query vector was invalid.
         if len(question_vector) != EMBEDDING_DIMENSIONS or not all(
             math.isfinite(component) for component in question_vector
         ):
-            candidates = select(Passage.id).join(Document).where(*filters)
-            if not db.scalar(select(candidates.exists())):
+            if not db.scalar(select(select(scope.c.id).exists())):
                 return []
             if len(question_vector) != EMBEDDING_DIMENSIONS:
                 raise ModelError("Stored vectors have incompatible dimensions. Re-index the documents.")
             raise ModelError("An embedding could not be compared.")
 
-        # pgvector's cosine operator returns distance. Smaller distances
-        # rank first. Passage IDs preserve the previous tie-breaking order.
-        distance = Passage.vector.cosine_distance(question_vector)
-        statement = (
-            select(Passage.document_id, Document.name, Passage.page, Passage.text,
-                   distance.label("distance"))
-            .join(Document)
-            .where(*filters)
-            # Bring undefined distances to the front so a zero vector still
-            # raises the same error, even when it would miss the result limit.
-            .order_by((distance == math.nan).desc(), distance, Passage.id)
+        # pgvector ranks only the permitted input, and LIMIT applies to it.
+        # Passage IDs preserve the previous tie-breaking order.
+        distance = scope.c.vector.cosine_distance(question_vector)
+        statement = select(
+            scope.c.document_id, scope.c.name, scope.c.page, scope.c.text, distance.label("distance"),
+        ).order_by(
+            # Undefined distances still raise the previous error.
+            (distance == math.nan).desc(), distance, scope.c.id,
         )
         if limit >= 0:
             statement = statement.limit(max(1, limit))

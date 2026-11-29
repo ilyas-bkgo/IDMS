@@ -178,12 +178,13 @@ def ask(query: Query, user: SignedInUser):
             "how many pages does this pdf have",
         }:
             pages = storage.document_page_count(document_id, user)
-            if pages is not None:
-                unit = "page" if pages == 1 else "pages"
-                return {
-                    "answer": f"This pdf has {pages} {unit}.",
-                    "sources": [],
-                }
+            if pages is None:
+                raise HTTPException(404, "Document not found.")
+            unit = "page" if pages == 1 else "pages"
+            return {
+                "answer": f"This pdf has {pages} {unit}.",
+                "sources": [],
+            }
 
         result = overview(query.question, document_id, user)
 
