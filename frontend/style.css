@@ -661,3 +661,6 @@ button.dossier-item { padding: 12px 10px; }
 [dir="rtl"] :is(.sidebar nav button, .settings-nav)[aria-current],
 [dir="rtl"] button.dossier-item[aria-pressed="true"] { box-shadow: inset -3px 0 0 var(--accent); }
 [dir="rtl"] .matter-arrow { transform: scaleX(-1); }
+
+#force-password { max-inline-size: 480px; margin: 40px auto; }
+#temporary-password { overflow-wrap: anywhere; }

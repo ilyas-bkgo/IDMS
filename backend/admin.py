@@ -1,6 +1,7 @@
 """Account and department operations available to authenticated admins."""
 
 from datetime import datetime, timezone
+from secrets import token_urlsafe
 from typing import Annotated
 from uuid import UUID
 
@@ -9,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, SecretStr, StringConstraints
 from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 
+import audit
+import login_throttle
 from auth import CurrentUser, hash_password, require_user, validate_email
 from models import AuditLog, Department, Document, RestrictedAccess, Session, User, UserDepartment
 from permissions import Role, is_admin
@@ -122,7 +125,7 @@ def create_user(account: CreateUser) -> UserRecord:
 
     statement = (
         insert(User)
-        .values(email=email, name=account.name, password_hash=password_hash, role=account.role)
+        .values(email=email, name=account.name, password_hash=password_hash, role=account.role, must_change_password=True)
         .on_conflict_do_nothing(index_elements=[User.email])
         .returning(User.id, User.email, User.name, User.role, User.is_active)
     )
@@ -131,6 +134,28 @@ def create_user(account: CreateUser) -> UserRecord:
     if created is None:
         raise HTTPException(409, "That email address is already registered.")
     return UserRecord.model_validate(created)
+
+
+@router.post("/users/{user_id}/reset-password")
+def reset_password(user_id: int, response: Response, admin: Annotated[CurrentUser, Depends(require_user)]):
+    if user_id == admin.id:
+        raise HTTPException(422, "You cannot reset your own password.")
+
+    with database() as db:
+        email = db.scalar(select(User.email).where(User.id == user_id))
+        if email is None:
+            raise HTTPException(404, "User not found.")
+        # Use the login lock order so a concurrent sign-in cannot keep an old session.
+        (bucket,), _ = login_throttle.lock_buckets(db, email, None)
+        account = db.get(User, user_id, with_for_update=True)
+        temporary_password = token_urlsafe(18)
+        account.password_hash = hash_password(temporary_password)
+        account.must_change_password = True
+        db.execute(delete(Session).where(Session.user_id == user_id))
+        bucket.failures = 0
+        audit.record(db, "password_reset", user_id=admin.id, detail=f"target_user_id={user_id}")
+    response.headers["Cache-Control"] = "no-store"
+    return {"temporary_password": temporary_password}
 
 
 def _lock_user_for_change(db, user_id: int) -> User:

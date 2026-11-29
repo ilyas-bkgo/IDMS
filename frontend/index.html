@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IDMS · Document Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=27">
-  <script src="/static/i18n.js?v=27" defer></script>
-  <script src="/static/app.js?v=27" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=28">
+  <script src="/static/i18n.js?v=28" defer></script>
+  <script src="/static/app.js?v=28" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -51,6 +51,11 @@
       </aside>
     </section>
 
+    <section id="force-password" class="panel settings-card" hidden>
+      <h1>Choose a new password</h1>
+      <p>Your account requires a new password before you can continue.</p>
+      <div id="forced-password-form"></div>
+    </section>
     <div id="app" hidden>
       <aside class="sidebar">
         <div class="brand sidebar-brand">
@@ -206,6 +211,7 @@
             </dl>
             <details id="password-settings">
               <summary>Change password</summary>
+              <div id="account-password-form">
               <form id="password-form">
                 <label for="current-password">Current password</label>
                 <div class="password-field">
@@ -225,6 +231,7 @@
                 <button type="submit">Save password</button>
                 <p id="password-status" class="status" role="status"></p>
               </form>
+              </div>
             </details>
           </section>
           <section class="panel settings-card settings-security" aria-labelledby="security-heading">
@@ -256,6 +263,26 @@
           </form>
         </dialog>
       </section>
+      <dialog id="reset-password-dialog" class="panel" aria-labelledby="reset-password-title">
+        <h2 id="reset-password-title">Reset password</h2>
+        <form id="reset-password-form">
+          <p id="reset-password-recipient"></p>
+          <p>Existing sessions will end and the user must choose a new password.</p>
+          <div class="actions">
+            <button id="cancel-password-reset" type="button" class="secondary" autofocus>Cancel</button>
+            <button type="submit" class="secondary danger">Reset password</button>
+          </div>
+        </form>
+        <div id="temporary-password-result" hidden>
+          <p>Copy this temporary password now. It cannot be shown again.</p>
+          <p><code id="temporary-password" dir="ltr"></code></p>
+          <div class="actions">
+            <button id="copy-temporary-password" type="button">Copy</button>
+            <button id="close-password-reset" class="secondary" type="button">Close</button>
+          </div>
+        </div>
+        <p id="reset-password-status" class="status" role="status"></p>
+      </dialog>
       <section id="admin-view" hidden>
         <div class="page-heading"><h1>Administration</h1></div>
         <div class="admin-grid">

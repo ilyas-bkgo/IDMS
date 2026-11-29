@@ -136,6 +136,10 @@ function clearSession(message = "") {
   for (const id of ["documents", "users", "departments", "results"]) el(id).replaceChildren();
   for (const id of ["query", "upload", "login", "register", "department"]) el(id).reset();
   resetPasswordForm();
+  el("force-password").hidden = true;
+  el("account-password-form").append(el("password-form"));
+  el("reset-password-dialog").close();
+  el("temporary-password").textContent = "";
   el("password-settings").open = false;
   el("revoke-sessions-dialog").close();
   accountSessions = [];
@@ -242,6 +246,14 @@ async function startSession(account) {
   user = account;
   el("startup").hidden = true;
   el("sign-in").hidden = true;
+  if (user.must_change_password) {
+    el("forced-password-form").append(el("password-form"));
+    el("force-password").hidden = false;
+    el("current-password").focus();
+    return;
+  }
+  el("force-password").hidden = true;
+  el("account-password-form").append(el("password-form"));
   el("app").hidden = false;
   el("account").hidden = false;
   el("workspace-appearance").append(el("theme"));
@@ -600,6 +612,10 @@ onSubmit("password-form", "password-status", async (_form, data) => {
     throw error;
   }
   resetPasswordForm();
+  if (user.must_change_password) {
+    await startSession(await api("/api/me"));
+    return;
+  }
   el("password-status").textContent = t("Password changed. Other sessions were signed out.");
   try {
     await refreshAccountSessions();
@@ -711,6 +727,42 @@ async function refreshUsers() {
   reveal(...el("users").children);
 }
 
+let resetPasswordTarget;
+
+function openPasswordReset(account) {
+  resetPasswordTarget = account.id;
+  el("reset-password-recipient").textContent = account.name;
+  el("reset-password-status").textContent = "";
+  el("reset-password-form").hidden = false;
+  el("temporary-password-result").hidden = true;
+  el("reset-password-dialog").showModal();
+}
+
+for (const id of ["cancel-password-reset", "close-password-reset"]) {
+  el(id).addEventListener("click", () => el("reset-password-dialog").close());
+}
+el("reset-password-dialog").addEventListener("close", () => {
+  resetPasswordTarget = null;
+  el("temporary-password").textContent = "";
+});
+el("copy-temporary-password").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(el("temporary-password").textContent);
+    el("reset-password-status").textContent = t("Copied.");
+  } catch {
+    el("reset-password-status").textContent = t("Could not copy. Select the password and copy it manually.");
+  }
+});
+onSubmit("reset-password-form", "reset-password-status", async () => {
+  const target = resetPasswordTarget;
+  const { temporary_password } = await api(`/api/admin/users/${target}/reset-password`, { method: "POST" });
+  if (!el("reset-password-dialog").open || resetPasswordTarget !== target) return;
+  el("temporary-password").textContent = temporary_password;
+  el("reset-password-form").hidden = true;
+  el("temporary-password-result").hidden = false;
+  el("copy-temporary-password").focus();
+});
+
 function userRow(account) {
   const item = node("li");
   const names = departments.filter(dept => account.department_ids.includes(dept.id)).map(dept => dept.name);
@@ -742,6 +794,12 @@ function userRow(account) {
       await refreshUsers();
       el("users-status").textContent = t("Department assigned.");
     }));
+  }
+  if (account.id !== user.id) {
+    const reset = node("button", t("Reset password"), "secondary");
+    reset.type = "button";
+    reset.addEventListener("click", () => openPasswordReset(account));
+    controls.append(reset);
   }
   details.append(controls);
   if (account.is_active) {

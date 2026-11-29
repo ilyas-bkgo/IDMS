@@ -16,5 +16,5 @@ def test_me_returns_only_the_current_users_departments(library):
         assert response.headers["cache-control"] == "no-store"
         assert response.json() == {
             "id": users[name], "name": name, "email": f"{name}@example.invalid",
-            "role": role, "departments": departments,
+            "role": role, "departments": departments, "must_change_password": False,
         }

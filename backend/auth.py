@@ -44,7 +44,11 @@ class CurrentUser(BaseModel):
     role: str
 
 
-class AccountProfile(CurrentUser):
+class SignedInAccount(CurrentUser):
+    must_change_password: bool
+
+
+class AccountProfile(SignedInAccount):
     departments: list[str]
 
 
@@ -84,18 +88,24 @@ def token_hash(token: str) -> str:
     return sha256(token.encode("utf-8")).hexdigest()
 
 
-def require_user(request: Request) -> CurrentUser:
+def authenticated_user(request: Request) -> SignedInAccount:
     token = request.cookies.get(SESSION_COOKIE)
     if token:
         with database() as db:
             row = db.execute(
-                select(User.id, User.email, User.name, User.role)
+                select(User.id, User.email, User.name, User.role, User.must_change_password)
                 .join(Session, Session.user_id == User.id)
                 .where(Session.token_hash == token_hash(token), Session.expires_at > func.now(), User.is_active)
             ).mappings().one_or_none()
         if row is not None:
-            return CurrentUser.model_validate(row)
+            return SignedInAccount.model_validate(row)
     raise HTTPException(401, "Sign in required.")
+
+
+def require_user(user: SignedInAccount = Depends(authenticated_user)) -> CurrentUser:
+    if user.must_change_password:
+        raise HTTPException(403, "Password change required.")
+    return user
 
 
 def verify_password(password: str, encoded: str | None) -> bool:
@@ -171,7 +181,7 @@ def logout(request: Request, response: Response) -> None:
 
 
 @router.get("/me")
-def me(response: Response, user: CurrentUser = Depends(require_user)) -> AccountProfile:
+def me(response: Response, user: SignedInAccount = Depends(authenticated_user)) -> AccountProfile:
     response.headers["Cache-Control"] = "no-store"
     with database() as db:
         departments = list(db.scalars(
@@ -225,7 +235,7 @@ def revoke_sessions_except(db, user_id, session_id):
 
 
 @router.post("/account/password", status_code=204)
-def change_password(change: PasswordChange, request: Request, user: CurrentUser = Depends(require_user)) -> Response:
+def change_password(change: PasswordChange, request: Request, user: SignedInAccount = Depends(authenticated_user)) -> Response:
     current = change.current_password.get_secret_value()
     new = change.new_password.get_secret_value()
     session_hash = token_hash(request.cookies[SESSION_COOKIE])
@@ -246,6 +256,7 @@ def change_password(change: PasswordChange, request: Request, user: CurrentUser 
             if new == current:
                 raise HTTPException(422, "New password must differ from your current password.")
             account.password_hash = hash_password(new)
+            account.must_change_password = False
             revoke_sessions_except(db, user.id, session_id)
             audit.record(db, "password_changed", user_id=user.id)
         elif bucket.failures < login_throttle.FAILURE_LIMIT:

@@ -1,4 +1,14 @@
 const french = {
+  "Choose a new password": "Choisir un nouveau mot de passe",
+  "Your account requires a new password before you can continue.": "Vous devez choisir un nouveau mot de passe pour continuer.",
+  "Password change required.": "Changement de mot de passe requis.",
+  "Reset password": "Réinitialiser le mot de passe",
+  "Existing sessions will end and the user must choose a new password.": "Les sessions en cours prendront fin et l’utilisateur devra choisir un nouveau mot de passe.",
+  "Copy this temporary password now. It cannot be shown again.": "Copiez ce mot de passe temporaire maintenant. Il ne pourra plus être affiché.",
+  "Copy": "Copier",
+  "Copied.": "Copié.",
+  "Could not copy. Select the password and copy it manually.": "Copie impossible. Sélectionnez le mot de passe et copiez-le manuellement.",
+  "You cannot reset your own password.": "Vous ne pouvez pas réinitialiser votre propre mot de passe.",
   "Indexing was interrupted. Upload the PDF again.": "L’indexation a été interrompue. Importez à nouveau le PDF.",
   "Security": "Sécurité",
   "Active sessions": "Sessions actives",
@@ -185,6 +195,16 @@ const french = {
 };
 
 const arabic = {
+  "Choose a new password": "اختر كلمة مرور جديدة",
+  "Your account requires a new password before you can continue.": "يجب اختيار كلمة مرور جديدة للمتابعة.",
+  "Password change required.": "يجب تغيير كلمة المرور.",
+  "Reset password": "إعادة تعيين كلمة المرور",
+  "Existing sessions will end and the user must choose a new password.": "ستنتهي الجلسات الحالية وسيختار المستخدم كلمة مرور جديدة.",
+  "Copy this temporary password now. It cannot be shown again.": "انسخ كلمة المرور المؤقتة الآن. لن تُعرض مرة أخرى.",
+  "Copy": "نسخ",
+  "Copied.": "تم النسخ.",
+  "Could not copy. Select the password and copy it manually.": "تعذّر النسخ. حدّد كلمة المرور وانسخها يدويًا.",
+  "You cannot reset your own password.": "لا يمكنك إعادة تعيين كلمة مرورك بهذه الطريقة.",
   "Indexing was interrupted. Upload the PDF again.": "توقفت الفهرسة. أعد رفع ملف PDF.",
   "Security": "الأمان",
   "Active sessions": "الجلسات النشطة",
