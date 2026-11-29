@@ -148,7 +148,8 @@ def login(credentials: Login, request: Request, response: Response) -> CurrentUs
                     expires_at=datetime.now(timezone.utc) + timedelta(seconds=SESSION_SECONDS),
                 ))
                 for bucket in buckets:
-                    bucket.failures = 0
+                    if bucket.key == login_throttle.email_bucket_key(email):
+                        bucket.failures = 0
                 audit.record(db, "login_success", user_id=account["id"])
             else:
                 login_throttle.record_failure(buckets, now)

@@ -65,7 +65,7 @@ Start Ollama and FastAPI:
 ```bash
 systemctl --user start ollama-local-rag
 ollama list
-backend/.venv/bin/python -m uvicorn --app-dir backend main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend
+backend/.venv/bin/python -m uvicorn --app-dir backend main:app --host 127.0.0.1 --port 8000 --no-proxy-headers --reload --reload-dir backend
 ```
 
 Open the [document library](http://127.0.0.1:8000) and sign in. The [interactive API docs](http://127.0.0.1:8000/docs) are also available. The `ollama-local-rag` service name is specific to this machine. On another machine, start Ollama and install `embeddinggemma:latest` and `qwen3:4b-instruct`.
@@ -150,7 +150,7 @@ Use the email and password from the admin CLI to sign in at the [document librar
 
 Managers and admins can choose a department and confidentiality level when uploading. Use **Manage document** for a PDF you can change or delete. The same session cookie works with the [API docs](http://127.0.0.1:8000/docs) when both pages use the same host and port.
 
-Passwords are stored as Argon2id hashes. The browser keeps a random token in an `HttpOnly`, `SameSite=Lax` cookie, and PostgreSQL keeps only its hash. Sessions expire after eight hours. Logging out or disabling the account invalidates the session. Five failed attempts within 15 minutes lock the email or IP for 15 minutes. A successful sign-in resets the counters for that attempt.
+Passwords are stored as Argon2id hashes. The browser keeps a random token in an `HttpOnly`, `SameSite=Lax` cookie, and PostgreSQL keeps only its hash. Sessions expire after eight hours. Logging out or disabling the account invalidates the session. Five failed attempts within 15 minutes lock the email or IP for 15 minutes. A successful sign-in resets the account’s email counter.
 
 Admins can read the activity log through `GET /api/admin/audit` and filter by user, action, or date. Search and question entries keep up to 80 characters. Retrieved passage text stays out of the log.
 
@@ -246,6 +246,10 @@ backend/.venv/bin/python backend/inspect_pdf.py "/path/to/document.pdf"
 | `IDMS_OCR_LANG` | `eng+fra` |
 
 Use this version with a small library on localhost. Uploads are capped at 20 MB and 100 pages per PDF. The OCR fallback runs on pages with images and no extracted text. Pages with some embedded text and additional scanned content can therefore produce partial extraction. Results depend on scan quality and document layout. After changing the embedding model, re-upload documents so their passages use the same model as the query. Ollama may pause while switching between embedding and chat models on a machine configured to load one model at a time.
+
+## Known limits
+
+IDMS is designed for direct local access. The IP lockout uses the direct client address. If you put a reverse proxy in front of the app, requests from all users share the proxy’s IP for throttling.
 
 ## Legacy SQLite import
 

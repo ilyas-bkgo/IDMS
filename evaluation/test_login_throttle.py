@@ -48,9 +48,25 @@ def test_ip_lockout_counts_unknown_accounts_across_emails(library):
         assert login(second).status_code == 200
 
 
-def test_successful_login_resets_both_failure_counters(library):
-    with TestClient(app, client=("192.0.2.5", 50000)) as client:
-        for _ in range(2):
-            for _ in range(4):
-                assert_rejected(login(client, password="wrong"))
-            assert login(client).status_code == 200
+def test_successful_login_resets_the_email_counter(library):
+    with TestClient(app, client=("192.0.2.5", 50000)) as first, TestClient(
+        app, client=("192.0.2.6", 50000),
+    ) as second, TestClient(app, client=("192.0.2.7", 50000)) as third:
+        for _ in range(4):
+            assert_rejected(login(first, password="wrong"))
+        assert login(second).status_code == 200
+        for _ in range(4):
+            assert_rejected(login(second, password="wrong"))
+        assert login(third).status_code == 200
+
+
+def test_successful_login_does_not_reset_the_ip_counter(library):
+    with TestClient(app, client=("192.0.2.8", 50000)) as first, TestClient(
+        app, client=("192.0.2.9", 50000),
+    ) as second:
+        for index in range(4):
+            assert_rejected(login(first, f"unknown{index}@example.invalid", "wrong"))
+        assert login(first).status_code == 200
+        assert_rejected(login(first, "another@example.invalid", "wrong"))
+        assert_rejected(login(first, "bob@example.invalid"))
+        assert login(second, "bob@example.invalid").status_code == 200

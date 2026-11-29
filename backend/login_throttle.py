@@ -12,9 +12,13 @@ FAILURE_LIMIT = 5
 WINDOW = timedelta(minutes=15)
 
 
+def email_bucket_key(email):
+    return sha256(f"email:{email}".encode()).hexdigest()
+
+
 def lock_buckets(db, email, ip):
     # Separate email and IP limits, and acquire locks in a consistent order.
-    keys = [sha256(f"email:{email}".encode()).hexdigest()]
+    keys = [email_bucket_key(email)]
     if ip is not None:
         keys.append(sha256(f"ip:{ip}".encode()).hexdigest())
     keys.sort()
