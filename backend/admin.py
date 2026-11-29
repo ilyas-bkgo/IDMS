@@ -33,6 +33,10 @@ class UserRecord(CurrentUser):
     is_active: bool
 
 
+class UserWithDepartments(UserRecord):
+    department_ids: list[int]
+
+
 class ChangeRole(BaseModel):
     role: Role
 
@@ -44,6 +48,25 @@ class CreateDepartment(BaseModel):
 class DepartmentRecord(BaseModel):
     id: int
     name: str
+
+
+@router.get("/users")
+def list_users() -> list[UserWithDepartments]:
+    with database() as db:
+        memberships = {}
+        for user_id, department_id in db.execute(
+            select(UserDepartment.user_id, UserDepartment.department_id).order_by(UserDepartment.department_id)
+        ):
+            memberships.setdefault(user_id, []).append(department_id)
+        users = db.execute(
+            select(User.id, User.email, User.name, User.role, User.is_active).order_by(User.name, User.id)
+        ).mappings()
+        return [
+            UserWithDepartments.model_validate(dict(user) | {
+                "department_ids": memberships.get(user["id"], []),
+            })
+            for user in users
+        ]
 
 
 @router.post("/users", status_code=201)

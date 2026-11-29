@@ -3,39 +3,136 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Document Library</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/app.js" defer></script>
+  <title>IDMS · Document Library</title>
+  <link rel="stylesheet" href="/static/style.css?v=3">
+  <script src="/static/app.js?v=3" defer></script>
 </head>
 <body>
-  <header><div class="shell"><h1>Document Library</h1></div></header>
+  <header class="topbar">
+    <div class="shell bar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">ID</span> Document Library</div>
+      <div id="account" class="account" hidden>
+        <span id="account-name"></span>
+        <button id="logout" class="secondary" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
   <main class="shell">
-    <aside>
-      <h2>Documents</h2>
-      <form id="upload">
-        <label for="pdf">Add a PDF</label>
-        <input id="pdf" name="file" type="file" accept=".pdf,application/pdf" required>
-        <button>Upload and index</button>
-        <p id="upload-status" class="status" role="status"></p>
+    <p id="startup" role="status">Checking your session…</p>
+    <section id="sign-in" class="panel sign-in" hidden>
+      <h1>Sign in</h1>
+      <form id="login">
+        <label for="email">Work email</label>
+        <input id="email" name="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button>Sign in</button>
+        <p id="login-status" class="status" role="status"></p>
       </form>
-      <ul id="documents"></ul>
-    </aside>
-    <section class="workspace">
-      <h2>Search and Q&amp;A</h2>
-      <form id="query">
-        <label for="scope">Search in</label>
-        <select id="scope"><option value="">All documents</option></select>
-        <label for="question">Question or search phrase</label>
-        <textarea id="question" rows="3" maxlength="500" required></textarea>
-        <div class="actions">
-          <button value="search" class="secondary" disabled>Find passages</button>
-          <button value="ask" disabled>Ask a question</button>
-        </div>
-      </form>
-      <p id="query-status" class="status" role="status"></p>
-      <section id="answer" hidden><h3>Answer</h3><p></p></section>
-      <section id="results" aria-label="Source passages"></section>
+      <p class="muted">Contact your administrator for an account.</p>
     </section>
+
+    <div id="app" hidden>
+      <aside class="sidebar">
+        <nav id="navigation" aria-label="Workspace">
+          <button data-view="library-view" aria-current="page">Library</button>
+          <button data-view="ask-view">Ask AI</button>
+          <button data-view="admin-view" id="admin-navigation" hidden>Administration</button>
+        </nav>
+      </aside>
+      <div class="workspace-main">
+      <p id="app-status" class="status" role="status"></p>
+      <section id="library-view">
+        <div class="page-heading split-heading">
+          <div><h1>Library</h1><p class="muted">Browse the documents you can access.</p></div>
+          <button id="open-upload" type="button" hidden>Upload PDF</button>
+        </div>
+        <p id="upload-unavailable" class="status" hidden>Ask an admin to assign you to a department before uploading.</p>
+        <p id="document-status" class="status" role="status"></p>
+        <div class="panel document-panel">
+          <div class="table-heading"><h2>Documents</h2><span id="document-count" class="badge"></span></div>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Document table">
+            <table>
+              <thead><tr><th scope="col">Name</th><th scope="col">Department</th><th scope="col">Confidentiality</th><th scope="col">Pages</th><th scope="col">Actions</th></tr></thead>
+              <tbody id="documents"></tbody>
+            </table>
+          </div>
+          <p id="empty-library" class="muted" hidden>No documents are available to you.</p>
+        </div>
+        <dialog id="upload-panel" class="panel" aria-labelledby="upload-title">
+          <div class="dialog-heading">
+            <h2 id="upload-title">Upload a PDF</h2>
+            <button id="close-upload" class="secondary" type="button">Cancel</button>
+          </div>
+          <form id="upload">
+            <label for="pdf">PDF file</label>
+            <input id="pdf" name="file" type="file" accept=".pdf,application/pdf" required>
+            <label for="upload-department">Department</label>
+            <select id="upload-department"></select>
+            <label for="upload-confidentiality">Confidentiality</label>
+            <select id="upload-confidentiality">
+              <option value="restricted">Restricted</option>
+              <option value="department">Department only</option>
+              <option value="company">Company-wide</option>
+            </select>
+            <button>Upload and index</button>
+            <p id="upload-status" class="status" role="status"></p>
+          </form>
+        </dialog>
+      </section>
+      <section id="ask-view" hidden>
+        <div class="page-heading"><h1>Ask AI</h1><p class="muted">Find passages or ask a question with page citations.</p></div>
+        <section class="panel workspace" aria-label="Search and Q&amp;A">
+            <form id="query">
+              <label for="scope">Search in</label>
+              <select id="scope"><option value="">All visible documents</option></select>
+              <label for="question">Question or search phrase</label>
+              <textarea id="question" rows="3" maxlength="500" required></textarea>
+              <div class="actions">
+                <button value="ask" disabled>Ask a question</button>
+                <button value="search" class="secondary" disabled>Find passages</button>
+              </div>
+            </form>
+            <p id="query-status" class="status" role="status"></p>
+            <section id="answer" hidden><h3>Answer</h3><p></p></section>
+            <section id="results" aria-label="Source passages"></section>
+        </section>
+      </section>
+      <section id="admin-view" hidden>
+        <div class="page-heading"><h1>Administration</h1></div>
+        <div class="admin-grid">
+          <section class="panel">
+            <h2>Register a user</h2>
+            <form id="register">
+              <label for="user-name">Name</label><input id="user-name" name="name" required>
+              <label for="user-email">Email</label><input id="user-email" name="email" type="email" required>
+              <label for="user-password">Initial password</label><input id="user-password" name="password" type="password" autocomplete="new-password" required>
+              <label for="user-role">Role</label>
+              <select id="user-role" name="role"><option value="employee">Employee</option><option value="manager">Manager</option><option value="admin">Admin</option></select>
+              <button>Create account</button>
+              <p id="register-status" class="status" role="status"></p>
+            </form>
+          </section>
+          <section class="panel">
+            <h2>Departments</h2>
+            <form id="department">
+              <label for="department-name">Department name</label>
+              <input id="department-name" name="name" required>
+              <button>Create department</button>
+              <p id="department-status" class="status" role="status"></p>
+            </form>
+            <ul id="departments"></ul>
+          </section>
+          <section class="panel user-panel">
+            <h2>Users</h2>
+            <p id="users-status" class="status" role="status"></p>
+            <ul id="users"></ul>
+          </section>
+        </div>
+      </section>
+      </div>
+    </div>
   </main>
 </body>
 </html>

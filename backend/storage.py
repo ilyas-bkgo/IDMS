@@ -62,6 +62,10 @@ def list_documents(user, *, document_id=None):
     )
     statement = select(
         Document.id, Document.name, Document.pages, Document.ocr_pages,
+        Document.department_id, Document.confidentiality,
+        select(Department.name).where(Department.id == Document.department_id)
+        .scalar_subquery().label("department_name"),
+        can_manage_department(user, Document.department_id).label("can_manage"),
         passage_count.label("passage_count"),
     ).where(Document.id.in_(visible_documents(user))).order_by(
         Document.created_at.desc(), Document.insertion_order.desc()
@@ -158,6 +162,15 @@ def can_upload_to(user, department_id):
             Department.id == department_id, can_manage_department(user, Department.id),
         )
         return db.scalar(statement) is not None
+
+
+def manageable_departments(user):
+    with database() as db:
+        return [dict(row) for row in db.execute(
+            select(Department.id, Department.name)
+            .where(can_manage_department(user, Department.id))
+            .order_by(Department.name)
+        ).mappings()]
 
 
 def manage_document(document_id, user, *, confidentiality=None):

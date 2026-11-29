@@ -26,6 +26,13 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 SignedInUser = Annotated[CurrentUser, Depends(require_user)]
 
 
+class FrontendFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     storage.initialize()
@@ -35,7 +42,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Intelligent Document Management System", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(admin_router)
-app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
+app.mount("/static", FrontendFiles(directory=FRONTEND), name="static")
 
 
 class Query(BaseModel):
@@ -54,12 +61,17 @@ async def model_error(request, error):
 
 @app.get("/", include_in_schema=False)
 def home():
-    return FileResponse(FRONTEND / "index.html")
+    return FileResponse(FRONTEND / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/documents")
 def documents(user: SignedInUser):
     return storage.list_documents(user)
+
+
+@app.get("/api/departments")
+def departments(user: SignedInUser):
+    return storage.manageable_departments(user)
 
 
 @app.post("/api/documents", status_code=201)

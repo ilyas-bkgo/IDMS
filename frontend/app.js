@@ -1,116 +1,432 @@
-const upload = document.querySelector("#upload");
-const query = document.querySelector("#query");
-const scope = document.querySelector("#scope");
-const library = document.querySelector("#documents");
-const results = document.querySelector("#results");
-const answer = document.querySelector("#answer");
-const uploadStatus = document.querySelector("#upload-status");
-const queryStatus = document.querySelector("#query-status");
+const el = id => document.getElementById(id);
+const roles = { employee: "Employee", manager: "Manager", admin: "Admin" };
+const levels = { restricted: "Restricted", department: "Department only", company: "Company-wide" };
+let user = null;
+let departments = [];
+let librarySize = 0;
+let sessionVersion = 0;
 
-async function api(path, options) {
-  const response = await fetch(path, options);
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body.detail === "string" ? body.detail : `Request failed (${response.status}).`);
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+async function api(path, options, resetOnUnauthorized = true) {
+  const version = sessionVersion;
+  const response = await fetch(path, { cache: "no-store", ...options });
+  const body = response.status === 204 ? null : await response.json().catch(() => null);
+  if (version !== sessionVersion) throw new DOMException("Session changed", "AbortError");
+  if (response.status === 401 && user && resetOnUnauthorized) {
+    clearSession("Your session expired. Sign in again.");
+    throw new DOMException("Session expired", "AbortError");
   }
-  return response.json();
+  if (!response.ok) {
+    const error = new Error(typeof body?.detail === "string" ? body.detail : `Request failed (${response.status}).`);
+    error.status = response.status;
+    throw error;
+  }
+  return body;
+}
+
+function send(path, method, body) {
+  return api(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+function report(error, target) {
+  if (error.name !== "AbortError") el(target).textContent = error.message;
+}
+
+function options(select, choices, initial) {
+  select.replaceChildren(...Object.entries(choices).map(([value, label]) => new Option(label, value)));
+  if (initial !== undefined) select.value = initial;
+}
+
+function departmentSelect(select, placeholder, eligible = departments) {
+  select.replaceChildren(new Option(placeholder, ""), ...eligible.map(dept => new Option(dept.name, dept.id)));
 }
 
 function pdfLink(id, label, page) {
-  const link = document.createElement("a");
+  const link = node("a", label);
   link.href = `/api/documents/${encodeURIComponent(id)}/pdf` + (page ? `#page=${page}` : "");
   link.target = "_blank";
   link.rel = "noopener";
-  // Filenames, passages, and answers are data. textContent displays them as text.
-  link.textContent = label;
   return link;
 }
 
-async function refreshLibrary() {
-  const docs = await api("/api/documents");
-  const selected = scope.value;
-  library.replaceChildren();
-  scope.replaceChildren(new Option("All documents", ""));
-  for (const doc of docs) {
-    scope.add(new Option(doc.name, doc.id));
-    const item = document.createElement("li");
-    const details = document.createElement("small");
-    details.textContent = `${doc.pages} pages · ${doc.passage_count} passages`;
-    if (doc.ocr_pages.length) details.textContent += ` · OCR on ${doc.ocr_pages.length} pages`;
-    item.append(pdfLink(doc.id, doc.name), details);
-    library.append(item);
-  }
-  if (docs.some(doc => doc.id === selected)) scope.value = selected;
-  for (const button of query.querySelectorAll("button")) button.disabled = docs.length === 0;
-  queryStatus.textContent = docs.length ? "" : "Upload a PDF to start searching.";
+function clearSession(message = "") {
+  sessionVersion++;
+  el("upload-panel").close();
+  user = null;
+  departments = [];
+  librarySize = 0;
+  for (const id of ["app", "account", "startup", "answer"]) el(id).hidden = true;
+  for (const id of ["documents", "users", "departments", "results"]) el(id).replaceChildren();
+  for (const id of ["query", "upload", "login", "register", "department"]) el(id).reset();
+  el("answer").querySelector("p").textContent = "";
+  el("account-name").textContent = "";
+  el("scope").replaceChildren(new Option("All visible documents", ""));
+  el("upload-department").replaceChildren();
+  for (const status of document.querySelectorAll(".status")) status.textContent = "";
+  el("sign-in").hidden = false;
+  el("login-status").textContent = message;
+  el("email").focus();
 }
 
-upload.addEventListener("submit", async event => {
+function showView(id) {
+  el("library-view").hidden = id !== "library-view";
+  el("ask-view").hidden = id !== "ask-view";
+  el("admin-view").hidden = id !== "admin-view";
+  for (const button of el("navigation").querySelectorAll("button")) {
+    if (button.dataset.view === id) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+}
+
+async function startSession(account) {
+  sessionVersion++;
+  user = account;
+  el("startup").hidden = true;
+  el("sign-in").hidden = true;
+  el("app").hidden = false;
+  el("account").hidden = false;
+  el("account-name").textContent = `${user.name} · ${roles[user.role]}`;
+  el("admin-navigation").hidden = user.role !== "admin";
+  el("open-upload").hidden = true;
+  el("upload-unavailable").hidden = true;
+  el("app-status").textContent = "";
+  showView("library-view");
+  await refreshDepartments();
+  await refreshLibrary();
+  el("library-view").querySelector("h1").tabIndex = -1;
+  el("library-view").querySelector("h1").focus();
+}
+
+el("login").addEventListener("submit", async event => {
   event.preventDefault();
-  const button = upload.querySelector("button");
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
   button.disabled = true;
-  uploadStatus.textContent = "Extracting text and indexing passages…";
+  el("login-status").textContent = "Signing in…";
   try {
-    const doc = await api("/api/documents", { method: "POST", body: new FormData(upload) });
-    upload.reset();
-    uploadStatus.textContent = `Indexed ${doc.passage_count} passages.`;
-    await refreshLibrary();
+    const credentials = Object.fromEntries(new FormData(form));
+    const account = await send("/api/login", "POST", credentials);
+    form.reset();
+    await startSession(account);
   } catch (error) {
-    uploadStatus.textContent = error.message;
+    report(error, user ? "app-status" : "login-status");
+  } finally {
+    form.elements.password.value = "";
+    button.disabled = false;
+  }
+});
+
+el("logout").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await api("/api/logout", { method: "POST" }, false);
+    clearSession();
+  } catch (error) {
+    report(error, "app-status");
   } finally {
     button.disabled = false;
   }
 });
 
-function showSources(sources, showScores) {
-  for (const source of sources) {
-    const card = document.createElement("article");
-    const passage = document.createElement("p");
-    passage.textContent = source.text;
-    card.append(pdfLink(source.document_id, `${source.name} · page ${source.page}`, source.page));
-    if (showScores) {
-      const score = document.createElement("small");
-      score.textContent = `Cosine similarity ${source.score.toFixed(3)}`;
-      card.append(score);
-    }
-    card.append(passage);
-    results.append(card);
-  }
-}
-
-query.addEventListener("submit", async event => {
-  event.preventDefault();
-  const question = document.querySelector("#question").value.trim();
-  if (!question) {
-    queryStatus.textContent = "Enter a question or search phrase.";
-    return;
-  }
-
-  const mode = event.submitter?.value ?? "search";
-  const buttons = query.querySelectorAll("button");
-  for (const button of buttons) button.disabled = true;
-  results.replaceChildren();
-  answer.hidden = true;
-  queryStatus.textContent = mode === "ask" ? "Retrieving passages and asking the local model…" : "Ranking passages…";
+el("navigation").addEventListener("click", async event => {
+  const view = event.target.dataset.view;
+  if (!view || !user || (view === "admin-view" && user.role !== "admin")) return;
+  showView(view);
   try {
-    const result = await api(`/api/${mode}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, document_id: scope.value || null }),
-    });
-    queryStatus.textContent = "";
-    if (mode === "ask") {
-      answer.hidden = false;
-      answer.querySelector("p").textContent = result.answer ?? "The retrieved passages don’t provide enough evidence.";
-    } else if (!result.sources.length) {
-      queryStatus.textContent = "There are no indexed passages for this selection.";
-    }
-    showSources(result.sources, mode === "search");
+    await refreshDepartments();
+    if (view === "admin-view") await refreshUsers();
+    else await refreshLibrary();
   } catch (error) {
-    queryStatus.textContent = error.message;
-  } finally {
-    for (const button of buttons) button.disabled = false;
+    report(error, "app-status");
   }
 });
 
-refreshLibrary().catch(error => { queryStatus.textContent = error.message; });
+async function refreshDepartments() {
+  if (!user || user.role === "employee") return;
+  departments = await api("/api/departments");
+  const select = el("upload-department");
+  const previous = select.value;
+  departmentSelect(select, user.role === "admin" ? "No department" : "Choose a department");
+  select.required = user.role === "manager";
+  if (departments.some(dept => String(dept.id) === previous)) select.value = previous;
+  el("open-upload").hidden = user.role === "manager" && departments.length === 0;
+  el("upload-unavailable").hidden = user.role === "admin" || departments.length > 0;
+  el("departments").replaceChildren(...departments.map(dept => node("li", dept.name)));
+}
+
+function setQueryButtons(busy = false) {
+  for (const button of el("query").querySelectorAll("button")) button.disabled = busy || !librarySize || !user;
+}
+
+async function refreshLibrary() {
+  const docs = await api("/api/documents");
+  librarySize = docs.length;
+  const selected = el("scope").value;
+  el("scope").replaceChildren(new Option("All visible documents", ""));
+  el("documents").replaceChildren();
+  el("document-count").textContent = String(docs.length);
+  el("empty-library").hidden = docs.length !== 0;
+  for (const doc of docs) {
+    el("scope").add(new Option(doc.name, doc.id));
+    const item = node("tr");
+    const name = node("th");
+    name.scope = "row";
+    const detail = [`${doc.passage_count} passages`,
+      doc.ocr_pages.length ? `OCR on ${doc.ocr_pages.length} pages` : null].filter(Boolean).join(" · ");
+    name.append(pdfLink(doc.id, doc.name), node("small", detail));
+    const confidentiality = node("td");
+    confidentiality.append(node("span", levels[doc.confidentiality], `badge access-${doc.confidentiality}`));
+    const actions = node("td");
+    const ask = node("button", "Ask AI", "secondary row-action");
+    ask.type = "button";
+    ask.addEventListener("click", () => {
+      showView("ask-view");
+      el("scope").value = doc.id;
+      el("question").focus();
+    });
+    actions.append(ask);
+    if (doc.can_manage) actions.append(documentControls(doc));
+    item.append(name, node("td", doc.department_name ?? "—"), confidentiality, node("td", String(doc.pages)), actions);
+    el("documents").append(item);
+  }
+  if (docs.some(doc => doc.id === selected)) el("scope").value = selected;
+  setQueryButtons();
+}
+
+function documentControls(doc) {
+  const details = node("details");
+  details.append(node("summary", "Manage document"));
+  const form = node("form");
+  const label = node("label", "Confidentiality");
+  const select = node("select");
+  const choices = { ...levels };
+  if (doc.department_id === null) delete choices.department;
+  options(select, choices, doc.confidentiality);
+  label.append(select);
+  const actions = node("div", null, "actions");
+  const save = node("button", "Save access", "secondary");
+  const remove = node("button", "Delete PDF", "secondary danger");
+  remove.type = "button";
+  actions.append(save, remove);
+  form.append(label, actions);
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    await changeDocument(doc, save, "PATCH", "/confidentiality", { confidentiality: select.value });
+  });
+  remove.addEventListener("click", async () => {
+    if (window.confirm(`Delete “${doc.name}” and its indexed passages?`)) {
+      await changeDocument(doc, remove, "DELETE");
+    }
+  });
+  details.append(form);
+  return details;
+}
+
+async function changeDocument(doc, button, method, suffix = "", body) {
+  button.disabled = true;
+  el("document-status").textContent = "";
+  try {
+    await send(`/api/documents/${doc.id}${suffix}`, method, body);
+    el("answer").hidden = true;
+    el("answer").querySelector("p").textContent = "";
+    el("results").replaceChildren();
+    await refreshLibrary();
+    el("document-status").textContent = method === "DELETE" ? "PDF deleted." : "Confidentiality updated.";
+  } catch (error) {
+    report(error, "document-status");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function onSubmit(formId, statusId, work) {
+  el(formId).addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    el(statusId).textContent = "";
+    try {
+      await work(form, new FormData(form));
+    } catch (error) {
+      report(error, statusId);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+el("open-upload").addEventListener("click", () => {
+  el("upload-status").textContent = "";
+  el("upload-panel").showModal();
+});
+el("close-upload").addEventListener("click", () => el("upload-panel").close());
+
+onSubmit("upload", "upload-status", async (form, data) => {
+  const department = el("upload-department").value;
+  const params = new URLSearchParams({ confidentiality: el("upload-confidentiality").value });
+  if (department) params.set("department_id", department);
+  el("upload-status").textContent = "Extracting text and indexing passages…";
+  const doc = await api(`/api/documents?${params}`, { method: "POST", body: data });
+  form.reset();
+  await refreshLibrary();
+  el("upload-panel").close();
+  el("document-status").textContent = `Indexed ${doc.passage_count} passages.`;
+});
+
+onSubmit("register", "register-status", async (form, data) => {
+  try {
+    const created = await send("/api/admin/users", "POST", Object.fromEntries(data));
+    form.reset();
+    await refreshUsers();
+    el("register-status").textContent = `Created account for ${created.name}.`;
+  } finally {
+    form.elements.password.value = "";
+  }
+});
+
+onSubmit("department", "department-status", async (form, data) => {
+  await send("/api/admin/departments", "POST", Object.fromEntries(data));
+  form.reset();
+  await refreshDepartments();
+  await refreshUsers();
+  el("department-status").textContent = "Department created.";
+});
+
+async function refreshUsers() {
+  const users = await api("/api/admin/users");
+  el("users").replaceChildren(...users.map(userRow));
+}
+
+function userRow(account) {
+  const item = node("li");
+  const names = departments.filter(dept => account.department_ids.includes(dept.id)).map(dept => dept.name);
+  item.append(node("strong", account.name),
+    node("small", [account.email, roles[account.role], account.is_active ? "Active" : "Disabled"].join(" · ")),
+    node("small", names.join(", ") || "No departments"));
+  const details = node("details");
+  details.append(node("summary", "Manage account"));
+  const controls = node("div", null, "user-controls");
+  const role = node("select");
+  options(role, roles, account.role);
+  controls.append(userForm("Role", role, "Save role", async () => {
+    const updated = await send(`/api/admin/users/${account.id}/role`, "PATCH", { role: role.value });
+    if (updated.id === user.id && updated.role !== user.role) {
+      clearSession();
+      await startSession(updated);
+      return;
+    }
+    await refreshUsers();
+    el("users-status").textContent = "Role updated.";
+  }));
+  const available = departments.filter(dept => !account.department_ids.includes(dept.id));
+  if (available.length) {
+    const membership = node("select");
+    membership.required = true;
+    departmentSelect(membership, "Choose a department", available);
+    controls.append(userForm("Assign department", membership, "Assign", async () => {
+      await api(`/api/admin/users/${account.id}/departments/${membership.value}`, { method: "PUT" });
+      await refreshUsers();
+      el("users-status").textContent = "Department assigned.";
+    }));
+  }
+  details.append(controls);
+  if (account.is_active) {
+    const disable = node("button", "Disable account", "secondary danger");
+    disable.type = "button";
+    disable.addEventListener("click", async () => {
+      if (!window.confirm(`Disable ${account.name}’s account?`)) return;
+      disable.disabled = true;
+      try {
+        await api(`/api/admin/users/${account.id}/disable`, { method: "POST" });
+        if (account.id === user.id) {
+          clearSession("Your account has been disabled.");
+          return;
+        }
+        await refreshUsers();
+        el("users-status").textContent = "Account disabled.";
+      } catch (error) {
+        report(error, "users-status");
+      } finally {
+        disable.disabled = false;
+      }
+    });
+    details.append(disable);
+  }
+  item.append(details);
+  return item;
+}
+
+function userForm(title, control, action, work) {
+  const form = node("form");
+  const label = node("label", title);
+  label.append(control);
+  const button = node("button", action, "secondary");
+  form.append(label, button);
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    button.disabled = true;
+    el("users-status").textContent = "";
+    try {
+      await work();
+    } catch (error) {
+      report(error, "users-status");
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return form;
+}
+
+el("query").addEventListener("submit", async event => {
+  event.preventDefault();
+  const question = el("question").value.trim();
+  if (!question) {
+    el("query-status").textContent = "Enter a question or search phrase.";
+    return;
+  }
+  const mode = event.submitter?.value ?? "ask";
+  setQueryButtons(true);
+  el("results").replaceChildren();
+  el("answer").hidden = true;
+  el("query-status").textContent = mode === "ask" ? "Retrieving passages and asking the local model…" : "Ranking passages…";
+  try {
+    const result = await send(`/api/${mode}`, "POST", { question, document_id: el("scope").value || null });
+    el("query-status").textContent = "";
+    if (mode === "ask") {
+      el("answer").hidden = false;
+      el("answer").querySelector("p").textContent = result.answer ?? "The retrieved passages don’t provide enough evidence.";
+    } else if (!result.sources.length) {
+      el("query-status").textContent = "There are no indexed passages for this selection.";
+    }
+    for (const source of result.sources) {
+      const card = node("article");
+      card.append(pdfLink(source.document_id, `${source.name} · page ${source.page}`, source.page));
+      if (mode === "search") card.append(node("small", `Cosine similarity ${source.score.toFixed(3)}`));
+      card.append(node("p", source.text));
+      el("results").append(card);
+    }
+  } catch (error) {
+    report(error, "query-status");
+  } finally {
+    setQueryButtons();
+  }
+});
+
+api("/api/me", undefined, false)
+  .then(startSession)
+  .catch(error => {
+    if (!user) clearSession(error.status === 401 ? "" : error.message);
+    else report(error, "app-status");
+  });

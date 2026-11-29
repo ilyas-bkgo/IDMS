@@ -44,7 +44,7 @@ ollama list
 backend/.venv/bin/python -m uvicorn --app-dir backend main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend
 ```
 
-Use the [interactive API docs](http://127.0.0.1:8000/docs) to sign in before opening the [document library](http://127.0.0.1:8000). See [Access control](#access-control) for the browser workflow. The `ollama-local-rag` service name is specific to this machine. On another machine, start Ollama and install `embeddinggemma:latest` and `qwen3:4b-instruct`.
+Open the [document library](http://127.0.0.1:8000) and sign in. The [interactive API docs](http://127.0.0.1:8000/docs) are also available. The `ollama-local-rag` service name is specific to this machine. On another machine, start Ollama and install `embeddinggemma:latest` and `qwen3:4b-instruct`.
 
 For scanned PDFs on Fedora, install Poppler and Tesseract with the English and French language packs:
 
@@ -100,9 +100,11 @@ Uploads default to `restricted`. The upload API accepts `department_id` and `con
 
 The access-control migration puts existing PostgreSQL documents into **Legacy (admin only)** and marks them restricted with an empty access list. Existing PDFs therefore remain available to admins after the upgrade.
 
-### Sign in and try the API
+### Sign in and manage the library
 
-The web page uses the browser's session cookie. To sign in, open [API docs](http://127.0.0.1:8000/docs) in the same browser, open `POST /api/login`, select **Try it out**, and submit your email and password. Check `GET /api/me`, then open the [document library](http://127.0.0.1:8000) using the same host and port. To sign out, call `POST /api/logout`.
+Use the email and password from the admin CLI to sign in at the [document library](http://127.0.0.1:8000). In **Administration**, an admin can register users, create departments, assign memberships, change roles, and disable accounts. Employees sign in with an account their admin created.
+
+Managers and admins can choose a department and confidentiality level when uploading. Use **Manage document** for a PDF you can change or delete. The same session cookie works with the [API docs](http://127.0.0.1:8000/docs) when both pages use the same host and port.
 
 Passwords are stored as Argon2id hashes. The browser keeps a random token in an `HttpOnly`, `SameSite=Lax` cookie, and PostgreSQL keeps only its hash. Sessions expire after eight hours. Logging out or disabling the account invalidates the session.
 
