@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import and_, false, or_, select, true
 
-from models import Document, RestrictedAccess, UserDepartment
+from models import Document, DossierMember, RestrictedAccess, UserDepartment
 
 if TYPE_CHECKING:
     from auth import CurrentUser
@@ -36,10 +36,19 @@ def visible_documents(user: CurrentUser):
         RestrictedAccess.user_id == user.id,
         RestrictedAccess.document_id == Document.id,
     ).exists()
-    return statement.where(or_(
+    standalone_access = or_(
         Document.confidentiality == "company",
         and_(Document.confidentiality == "department", department_member(user, Document.department_id)),
         and_(Document.confidentiality == "restricted", named),
+    )
+    on_dossier = select(DossierMember.dossier_id).where(
+        DossierMember.dossier_id == Document.dossier_id,
+        DossierMember.user_id == user.id,
+    ).exists()
+    # A dossier is its own access boundary, even for a company-wide PDF.
+    return statement.where(or_(
+        and_(Document.dossier_id.is_not(None), on_dossier),
+        and_(Document.dossier_id.is_(None), standalone_access),
     ))
 
 
