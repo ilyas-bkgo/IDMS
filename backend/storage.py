@@ -64,7 +64,7 @@ def list_documents(user, *, document_id=None):
     )
     statement = select(
         Document.id, Document.name, Document.pages, Document.ocr_pages,
-        Document.department_id, Document.confidentiality,
+        Document.department_id, Document.confidentiality, Document.dossier_id,
         select(Department.name).where(Department.id == Document.department_id)
         .scalar_subquery().label("department_name"),
         can_manage_department(user, Document.department_id).label("can_manage"),

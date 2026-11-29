@@ -5,12 +5,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from auth import CurrentUser, require_user
-from models import Dossier, DossierMember, User
-from permissions import can_manage_department
+from models import Department, Dossier, DossierMember, User, UserDepartment
+from permissions import can_manage_department, dossier_member, is_admin
 from storage import can_upload_to, database
 
 router = APIRouter(prefix="/api/dossiers")
@@ -44,6 +44,56 @@ def require_manageable_dossier(db, dossier_id: int, user: CurrentUser) -> Dossie
 def dossier_upload_department(dossier_id: int, user: CurrentUser) -> int:
     with database() as db:
         return require_manageable_dossier(db, dossier_id, user).department_id
+
+
+class DossierSummary(DossierRecord):
+    department_name: str
+    can_manage: bool
+
+
+class DossierPerson(BaseModel):
+    id: int
+    name: str
+    is_member: bool
+    is_active: bool
+
+
+@router.get("")
+def list_dossiers(user: SignedInUser) -> list[DossierSummary]:
+    manage = can_manage_department(user, Dossier.department_id)
+    statement = (
+        select(Dossier, Department.name, manage.label("can_manage"))
+        .join(Department).where(or_(manage, dossier_member(user, Dossier.id)))
+        .order_by(Dossier.reference, Dossier.id)
+    )
+    with database() as db:
+        return [
+            DossierSummary(
+                **DossierRecord.model_validate(dossier, from_attributes=True).model_dump(),
+                department_name=department, can_manage=can_manage,
+            )
+            for dossier, department, can_manage in db.execute(statement)
+        ]
+
+
+@router.get("/{dossier_id}/people")
+def list_dossier_people(dossier_id: int, user: SignedInUser) -> list[DossierPerson]:
+    with database() as db:
+        dossier = require_manageable_dossier(db, dossier_id, user)
+        assigned = select(DossierMember.user_id).where(
+            DossierMember.dossier_id == dossier_id, DossierMember.user_id == User.id,
+        ).exists()
+        eligible = User.is_active
+        if not is_admin(user):
+            # A manager can pick from their department without seeing the firm directory.
+            in_department = select(UserDepartment.user_id).where(
+                UserDepartment.department_id == dossier.department_id, UserDepartment.user_id == User.id,
+            ).exists()
+            eligible = and_(eligible, in_department)
+        statement = select(User.id, User.name, assigned.label("is_member"), User.is_active).where(
+            or_(assigned, eligible),
+        ).order_by(User.name, User.id)
+        return [DossierPerson.model_validate(row) for row in db.execute(statement).mappings()]
 
 
 @router.post("", status_code=201)

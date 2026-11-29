@@ -62,6 +62,14 @@ function pdfLink(id, label, page) {
 function clearSession(message = "") {
   sessionVersion++;
   el("upload-panel").close();
+  el("create-dossier-panel").close();
+  dossiers = [];
+  selectedDossier = null;
+  uploadDossier = null;
+  libraryDocuments = [];
+  el("dossier-list").replaceChildren();
+  el("dossier-detail").replaceChildren();
+  el("create-dossier").reset();
   user = null;
   departments = [];
   librarySize = 0;
@@ -81,6 +89,7 @@ function clearSession(message = "") {
 function showView(id) {
   el("library-view").hidden = id !== "library-view";
   el("ask-view").hidden = id !== "ask-view";
+  el("dossiers-view").hidden = id !== "dossiers-view";
   el("admin-view").hidden = id !== "admin-view";
   for (const button of el("navigation").querySelectorAll("button")) {
     if (button.dataset.view === id) button.setAttribute("aria-current", "page");
@@ -98,6 +107,7 @@ async function startSession(account) {
   el("account-name").textContent = `${user.name} · ${roles[user.role]}`;
   el("admin-navigation").hidden = user.role !== "admin";
   el("open-upload").hidden = true;
+  el("open-dossier").hidden = true;
   el("upload-unavailable").hidden = true;
   el("app-status").textContent = "";
   showView("library-view");
@@ -146,7 +156,10 @@ el("navigation").addEventListener("click", async event => {
   try {
     await refreshDepartments();
     if (view === "admin-view") await refreshUsers();
-    else await refreshLibrary();
+    else {
+      await refreshLibrary();
+      if (view === "dossiers-view") await refreshDossiers();
+    }
   } catch (error) {
     report(error, "app-status");
   }
@@ -161,6 +174,7 @@ async function refreshDepartments() {
   select.required = user.role === "manager";
   if (departments.some(dept => String(dept.id) === previous)) select.value = previous;
   el("open-upload").hidden = user.role === "manager" && departments.length === 0;
+  el("open-dossier").hidden = departments.length === 0;
   el("upload-unavailable").hidden = user.role === "admin" || departments.length > 0;
   el("departments").replaceChildren(...departments.map(dept => node("li", dept.name)));
 }
@@ -171,6 +185,7 @@ function setQueryButtons(busy = false) {
 
 async function refreshLibrary() {
   const docs = await api("/api/documents");
+  libraryDocuments = docs;
   librarySize = docs.length;
   const selected = el("scope").value;
   el("scope").replaceChildren(new Option("All visible documents", ""));
@@ -186,7 +201,8 @@ async function refreshLibrary() {
       doc.ocr_pages.length ? `OCR on ${doc.ocr_pages.length} pages` : null].filter(Boolean).join(" · ");
     name.append(pdfLink(doc.id, doc.name), node("small", detail));
     const confidentiality = node("td");
-    confidentiality.append(node("span", levels[doc.confidentiality], `badge access-${doc.confidentiality}`));
+    const accessLevel = doc.dossier_id ? "restricted" : doc.confidentiality;
+    confidentiality.append(node("span", doc.dossier_id ? "Dossier members" : levels[accessLevel], `badge access-${accessLevel}`));
     const actions = node("td");
     const ask = node("button", "Ask AI", "secondary row-action");
     ask.type = "button";
@@ -219,7 +235,9 @@ function documentControls(doc) {
   const remove = node("button", "Delete PDF", "secondary danger");
   remove.type = "button";
   actions.append(save, remove);
-  form.append(label, actions);
+  if (!doc.dossier_id) form.append(label);
+  if (doc.dossier_id) save.hidden = true;
+  form.append(actions);
   form.addEventListener("submit", async event => {
     event.preventDefault();
     await changeDocument(doc, save, "PATCH", "/confidentiality", { confidentiality: select.value });
@@ -267,22 +285,35 @@ function onSubmit(formId, statusId, work) {
   });
 }
 
-el("open-upload").addEventListener("click", () => {
+function openUpload(dossier = null) {
+  uploadDossier = dossier;
+  el("upload-options").hidden = Boolean(dossier);
+  el("upload-department").disabled = Boolean(dossier);
+  el("upload-dossier-name").hidden = !dossier;
+  el("upload-dossier-name").textContent = dossier ? `Dossier: ${dossier.title}` : "";
   el("upload-status").textContent = "";
   el("upload-panel").showModal();
-});
+}
+
+el("open-upload").addEventListener("click", () => openUpload());
 el("close-upload").addEventListener("click", () => el("upload-panel").close());
 
 onSubmit("upload", "upload-status", async (form, data) => {
+  const dossier = uploadDossier;
   const department = el("upload-department").value;
-  const params = new URLSearchParams({ confidentiality: el("upload-confidentiality").value });
-  if (department) params.set("department_id", department);
+  const params = new URLSearchParams();
+  if (dossier) params.set("dossier_id", dossier.id);
+  else {
+    params.set("confidentiality", el("upload-confidentiality").value);
+    if (department) params.set("department_id", department);
+  }
   el("upload-status").textContent = "Extracting text and indexing passages…";
   const doc = await api(`/api/documents?${params}`, { method: "POST", body: data });
   form.reset();
   await refreshLibrary();
   el("upload-panel").close();
-  el("document-status").textContent = `Indexed ${doc.passage_count} passages.`;
+  if (dossier) await refreshDossiers();
+  el(dossier ? "dossier-status" : "document-status").textContent = `Indexed ${doc.passage_count} passages.`;
 });
 
 onSubmit("register", "register-status", async (form, data) => {
@@ -422,6 +453,143 @@ el("query").addEventListener("submit", async event => {
   } finally {
     setQueryButtons();
   }
+});
+
+let dossiers = [];
+let selectedDossier = null;
+let uploadDossier = null;
+let libraryDocuments = [];
+
+const theme = el("theme");
+const storedTheme = localStorage.getItem("idms-theme");
+theme.value = storedTheme === "dark" || (!storedTheme && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+document.documentElement.dataset.theme = theme.value;
+theme.addEventListener("change", () => {
+  document.documentElement.dataset.theme = theme.value;
+  localStorage.setItem("idms-theme", theme.value);
+});
+
+async function refreshDossiers() {
+  dossiers = await api("/api/dossiers");
+  el("dossiers-empty").hidden = dossiers.length > 0;
+  if (!dossiers.some(dossier => dossier.id === selectedDossier)) selectedDossier = dossiers[0]?.id ?? null;
+  await renderDossiers();
+}
+
+async function renderDossiers() {
+  const selected = dossiers.find(dossier => dossier.id === selectedDossier);
+  el("dossier-list").replaceChildren(...dossiers.map(dossier => {
+    const item = node("li");
+    const button = node("button", dossier.title, "dossier-item");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(dossier.id === selectedDossier));
+    button.addEventListener("click", async () => {
+      selectedDossier = dossier.id;
+      el("dossier-status").textContent = "";
+      try {
+        await renderDossiers();
+      } catch (error) {
+        report(error, "dossier-status");
+      }
+    });
+    item.append(button, node("small", `${dossier.reference} · ${dossier.department_name}`));
+    return item;
+  }));
+  const detail = el("dossier-detail");
+  detail.replaceChildren();
+  detail.hidden = !selected;
+  if (!selected) return;
+
+  const heading = node("div", null, "split-heading");
+  heading.append(node("h2", selected.title));
+  if (selected.can_manage) {
+    const upload = node("button", "Upload to dossier", "secondary");
+    upload.type = "button";
+    upload.addEventListener("click", () => openUpload(selected));
+    heading.append(upload);
+  }
+  detail.append(heading, node("p", `${selected.reference} · ${selected.department_name}`, "muted"));
+  const pdfs = libraryDocuments.filter(doc => doc.dossier_id === selected.id);
+  detail.append(node("h3", "Documents"));
+  if (pdfs.length) {
+    const list = node("ul");
+    for (const doc of pdfs) {
+      const item = node("li");
+      item.append(pdfLink(doc.id, doc.name));
+      list.append(item);
+    }
+    detail.append(list);
+  } else {
+    detail.append(node("p", "No documents are available to you in this dossier.", "muted"));
+  }
+  if (!selected.can_manage) return;
+  const people = await api(`/api/dossiers/${selected.id}/people`);
+  if (selectedDossier !== selected.id || !detail.contains(heading)) return;
+
+  const roster = node("section", null, "dossier-roster");
+  roster.append(node("h3", "Assigned members"));
+  const assigned = people.filter(person => person.is_member);
+  if (!assigned.length) roster.append(node("p", "No members assigned.", "muted"));
+  const list = node("ul");
+  for (const person of assigned) {
+    const item = node("li");
+    item.append(node("span", person.name + (person.is_active ? "" : " · Disabled")));
+    const remove = node("button", "Remove", "secondary danger");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Remove ${person.name}`);
+    remove.addEventListener("click", () => updateDossierMember(selected.id, person.id, "DELETE", remove));
+    item.append(remove);
+    list.append(item);
+  }
+  roster.append(list);
+  const eligible = people.filter(person => person.is_active && !person.is_member);
+  if (eligible.length) {
+    const form = node("form");
+    const label = node("label", "Assign member");
+    const select = node("select");
+    select.required = true;
+    select.replaceChildren(new Option("Choose a user", ""), ...eligible.map(person => new Option(person.name, person.id)));
+    label.append(select);
+    const add = node("button", "Assign");
+    form.append(label, add);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      updateDossierMember(selected.id, select.value, "PUT", add);
+    });
+    roster.append(form);
+  }
+  detail.append(roster);
+}
+
+async function updateDossierMember(id, accountId, method, button) {
+  button.disabled = true;
+  try {
+    await api(`/api/dossiers/${id}/members/${accountId}`, { method });
+    await refreshLibrary();
+    await refreshDossiers();
+    el("dossier-status").textContent = method === "PUT" ? "Member assigned." : "Member removed.";
+  } catch (error) {
+    report(error, "dossier-status");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+el("open-dossier").addEventListener("click", () => {
+  departmentSelect(el("dossier-department"), "Choose a department");
+  el("create-dossier-status").textContent = "";
+  el("create-dossier-panel").showModal();
+});
+el("close-dossier").addEventListener("click", () => el("create-dossier-panel").close());
+onSubmit("create-dossier", "create-dossier-status", async (form, data) => {
+  const fields = Object.fromEntries(data);
+  fields.department_id = Number(fields.department_id);
+  const created = await send("/api/dossiers", "POST", fields);
+  form.reset();
+  el("create-dossier-panel").close();
+  selectedDossier = created.id;
+  await refreshDossiers();
+  el("dossier-status").textContent = "Dossier created.";
 });
 
 api("/api/me", undefined, false)

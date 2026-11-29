@@ -26,6 +26,12 @@ def department_member(user: CurrentUser, department_id):
     ).exists()
 
 
+def dossier_member(user: CurrentUser, dossier_id):
+    return select(DossierMember.dossier_id).where(
+        DossierMember.dossier_id == dossier_id, DossierMember.user_id == user.id,
+    ).exists()
+
+
 def visible_documents(user: CurrentUser):
     """Return a SELECT of document IDs that can be used inside other queries."""
     statement = select(Document.id)
@@ -41,13 +47,9 @@ def visible_documents(user: CurrentUser):
         and_(Document.confidentiality == "department", department_member(user, Document.department_id)),
         and_(Document.confidentiality == "restricted", named),
     )
-    on_dossier = select(DossierMember.dossier_id).where(
-        DossierMember.dossier_id == Document.dossier_id,
-        DossierMember.user_id == user.id,
-    ).exists()
     # A dossier is its own access boundary, even for a company-wide PDF.
     return statement.where(or_(
-        and_(Document.dossier_id.is_not(None), on_dossier),
+        and_(Document.dossier_id.is_not(None), dossier_member(user, Document.dossier_id)),
         and_(Document.dossier_id.is_(None), standalone_access),
     ))
 

@@ -58,3 +58,32 @@ def test_admin_and_manager_can_manage_dossiers_in_their_scope(library, monkeypat
         assert employee.get(pdf_url).status_code == 200
         assert client.delete(path).status_code == client.delete(path).status_code == 204
         assert employee.get(pdf_url).status_code == 404
+
+
+def test_dossier_picker_and_roster_respect_role_and_department(library):
+    _, user_ids, sign_in, _ = library
+    admin, manager, alice, bob = (sign_in(name) for name in ("admin", "manager", "alice", "bob"))
+    with database() as db:
+        sales, finance = [db.scalar(select(Department.id).where(Department.name == name))
+                          for name in ("Sales", "Finance")]
+
+    def create(reference, department_id):
+        result = admin.post("/api/dossiers", json={
+            "reference": reference, "title": "Dossier fictif", "department_id": department_id,
+        })
+        assert result.status_code == 201
+        return result.json()["id"]
+
+    first, second = create("CNT-001", sales), create("CNT-002", finance)
+    assert admin.put(f"/api/dossiers/{first}/members/{user_ids['alice']}").status_code == 204
+    for actor, expected in ((admin, {first, second}), (manager, {first}), (alice, {first}), (bob, set())):
+        response = actor.get("/api/dossiers")
+        assert response.status_code == 200
+        assert {row["id"] for row in response.json()} == expected
+        assert all(row["can_manage"] == (actor in (manager, admin)) for row in response.json())
+    assert alice.get(f"/api/dossiers/{first}/people").status_code == 404
+    assert manager.get(f"/api/dossiers/{second}/people").status_code == 404
+    roster = manager.get(f"/api/dossiers/{first}/people")
+    assert roster.status_code == 200
+    assert {row["id"] for row in roster.json()} == {user_ids[name] for name in ("alice", "peer", "manager")}
+    assert [row["id"] for row in roster.json() if row["is_member"]] == [user_ids["alice"]]

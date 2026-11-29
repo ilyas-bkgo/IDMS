@@ -4,24 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IDMS · Document Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=3">
-  <script src="/static/app.js?v=3" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=5">
+  <script src="/static/app.js?v=5" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="shell bar">
       <div class="brand"><span class="brand-mark" aria-hidden="true">ID</span> Document Library</div>
+      <div class="header-actions">
+      <label class="theme-control" for="theme">Appearance
+        <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select>
+      </label>
       <div id="account" class="account" hidden>
         <span id="account-name"></span>
         <button id="logout" class="secondary" type="button">Sign out</button>
       </div>
+    </div>
     </div>
   </header>
 
   <main class="shell">
     <p id="startup" role="status">Checking your session…</p>
     <section id="sign-in" class="panel sign-in" hidden>
-      <h1>Sign in</h1>
+      <div class="sign-in-form">
+      <h1>Welcome back</h1>
+      <p class="muted">Sign in to your firm’s document workspace.</p>
       <form id="login">
         <label for="email">Work email</label>
         <input id="email" name="email" type="email" autocomplete="username" required>
@@ -31,12 +38,20 @@
         <p id="login-status" class="status" role="status"></p>
       </form>
       <p class="muted">Contact your administrator for an account.</p>
+      </div>
+      <aside class="sign-in-art" aria-label="About the workspace">
+        <div class="case-mark" aria-hidden="true"></div>
+        <div><p class="eyebrow">Private legal workspace</p>
+        <p class="sign-in-statement">Your firm’s case files</p>
+        <p>Organize dossiers, find evidence, and open citations to the original page. Your documents stay on this machine.</p></div>
+      </aside>
     </section>
 
     <div id="app" hidden>
       <aside class="sidebar">
         <nav id="navigation" aria-label="Workspace">
           <button data-view="library-view" aria-current="page">Library</button>
+          <button data-view="dossiers-view">Dossiers</button>
           <button data-view="ask-view">Ask AI</button>
           <button data-view="admin-view" id="admin-navigation" hidden>Administration</button>
         </nav>
@@ -60,14 +75,38 @@
           </div>
           <p id="empty-library" class="muted" hidden>No documents are available to you.</p>
         </div>
+
+      </section>
+      <section id="dossiers-view" hidden>
+        <div class="page-heading split-heading">
+          <div><h1>Dossiers</h1><p class="muted">Organize documents and access by matter.</p></div>
+          <button id="open-dossier" type="button" hidden>Create dossier</button>
+        </div>
+        <p id="dossier-status" class="status" role="status"></p>
+        <div class="dossiers-grid">
+          <section class="panel"><h2>Matters</h2><p id="dossiers-empty" class="muted" hidden>No dossiers are available to you.</p><ul id="dossier-list"></ul></section>
+          <section id="dossier-detail" class="panel" hidden></section>
+        </div>
+      </section>
+      <dialog id="create-dossier-panel" class="panel" aria-labelledby="create-dossier-title">
+        <div class="dialog-heading"><h2 id="create-dossier-title">Create dossier</h2><button id="close-dossier" class="secondary" type="button">Cancel</button></div>
+        <form id="create-dossier">
+          <label for="dossier-reference">Reference</label><input id="dossier-reference" name="reference" placeholder="CNT-001" required>
+          <label for="dossier-title">Title</label><input id="dossier-title" name="title" required>
+          <label for="dossier-department">Department</label><select id="dossier-department" name="department_id" required></select>
+          <button>Create dossier</button><p id="create-dossier-status" class="status" role="status"></p>
+        </form>
+      </dialog>
         <dialog id="upload-panel" class="panel" aria-labelledby="upload-title">
           <div class="dialog-heading">
             <h2 id="upload-title">Upload a PDF</h2>
             <button id="close-upload" class="secondary" type="button">Cancel</button>
           </div>
           <form id="upload">
+            <p id="upload-dossier-name" class="muted" hidden></p>
             <label for="pdf">PDF file</label>
             <input id="pdf" name="file" type="file" accept=".pdf,application/pdf" required>
+            <div id="upload-options">
             <label for="upload-department">Department</label>
             <select id="upload-department"></select>
             <label for="upload-confidentiality">Confidentiality</label>
@@ -76,11 +115,11 @@
               <option value="department">Department only</option>
               <option value="company">Company-wide</option>
             </select>
+            </div>
             <button>Upload and index</button>
             <p id="upload-status" class="status" role="status"></p>
           </form>
         </dialog>
-      </section>
       <section id="ask-view" hidden>
         <div class="page-heading"><h1>Ask AI</h1><p class="muted">Find passages or ask a question with page citations.</p></div>
         <section class="panel workspace" aria-label="Search and Q&amp;A">
