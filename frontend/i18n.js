@@ -1,4 +1,5 @@
 const french = {
+  "Account": "Compte",
   "The PDF could not be read.": "Impossible de lire ce PDF.",
   "Password-protected PDFs are unsupported.": "Les PDF protégés par mot de passe ne sont pas pris en charge.",
   "Choose a PDF with at most 100 pages.": "Choisissez un PDF de 100 pages maximum.",
@@ -158,6 +159,7 @@ const french = {
 };
 
 const arabic = {
+  "Account": "الحساب",
   "The PDF could not be read.": "تعذّرت قراءة ملف PDF.",
   "Password-protected PDFs are unsupported.": "ملفات PDF المحمية بكلمة مرور غير مدعومة.",
   "Choose a PDF with at most 100 pages.": "اختر ملف PDF لا يتجاوز 100 صفحة.",

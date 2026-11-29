@@ -238,6 +238,7 @@ nav button[aria-current]:not(:disabled):hover { background: var(--accent-wash); 
 button:disabled { opacity: .55; cursor: default; }
 button.danger { color: var(--danger); border-color: var(--danger-line); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.page-heading h1.pointer-focused:focus { outline: none; }
 .actions { flex-wrap: wrap; }
 ul { padding: 0; list-style: none; margin: 10px 0 0; }
 li, article { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
@@ -402,6 +403,16 @@ button.settings-nav[aria-current] { box-shadow: inset 3px 0 0 var(--accent); }
   max-width: 820px;
 }
 .settings-card { display: grid; align-content: start; gap: 12px; }
+.settings-account { grid-column: 1 / -1; }
+.account-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+.account-details dt { color: var(--muted); font-weight: 650; }
+.account-details dd { margin: 0; overflow-wrap: anywhere; }
+.account-details dd[dir="ltr"] { text-align: match-parent; }
 .settings-card p, .language-setting { margin: 0; }
 .settings-card .language-setting { display: block; }
 .settings-card select { margin-top: 5px; }

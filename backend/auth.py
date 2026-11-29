@@ -13,7 +13,7 @@ from sqlalchemy import delete, func, select
 
 import audit
 import login_throttle
-from models import Session, User
+from models import Department, Session, User, UserDepartment
 from storage import database
 
 router = APIRouter(prefix="/api")
@@ -33,6 +33,10 @@ class CurrentUser(BaseModel):
     email: str
     name: str
     role: str
+
+
+class AccountProfile(CurrentUser):
+    departments: list[str]
 
 
 def normalize_email(email: str) -> str:
@@ -150,6 +154,12 @@ def logout(request: Request, response: Response) -> None:
 
 
 @router.get("/me")
-def me(response: Response, user: CurrentUser = Depends(require_user)) -> CurrentUser:
+def me(response: Response, user: CurrentUser = Depends(require_user)) -> AccountProfile:
     response.headers["Cache-Control"] = "no-store"
-    return user
+    with database() as db:
+        departments = list(db.scalars(
+            select(Department.name).join(UserDepartment)
+            .where(UserDepartment.user_id == user.id)
+            .order_by(Department.name, Department.id)
+        ))
+    return AccountProfile(**user.model_dump(), departments=departments)

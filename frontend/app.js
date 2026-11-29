@@ -137,6 +137,7 @@ function clearSession(message = "") {
   for (const id of ["query", "upload", "login", "register", "department"]) el(id).reset();
   el("answer").querySelector("p").textContent = "";
   el("account-name").textContent = "";
+  for (const id of ["profile-name", "profile-email", "profile-role", "profile-departments"]) el(id).textContent = "";
   el("account-avatar").textContent = "";
   el("scope").replaceChildren(new Option(t("All visible documents"), ""));
   el("upload-department").replaceChildren();
@@ -189,7 +190,7 @@ el("assistant-drawer").addEventListener("keydown", event => {
   if (event.key === "Escape") closeAssistant(true);
 });
 
-function showView(id) {
+function showView(id, fromPointer = false) {
   if (id === "ask-view") closeAssistant();
   el("open-assistant").hidden = id === "ask-view";
   el("library-view").hidden = id !== "library-view";
@@ -206,14 +207,24 @@ function showView(id) {
     if (button.dataset.view === id) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
+  const heading = el(id).querySelector("h1");
+  heading.tabIndex = -1;
+  heading.classList.toggle("pointer-focused", fromPointer);
+  heading.focus();
 }
 
-el("workspace-settings").addEventListener("click", () => {
-  showView("settings-view");
-  const heading = el("settings-view").querySelector("h1");
-  heading.tabIndex = -1;
-  heading.focus();
+el("workspace-settings").addEventListener("click", event => {
+  showView("settings-view", event.detail > 0);
 });
+
+function renderAccount() {
+  const role = t(roles[user.role]);
+  el("account-name").replaceChildren(node("strong", user.name), node("small", role));
+  el("profile-name").textContent = user.name;
+  el("profile-email").textContent = user.email;
+  el("profile-role").textContent = role;
+  el("profile-departments").textContent = new Intl.ListFormat(locale).format(user.departments) || t("No departments");
+}
 
 async function startSession(account) {
   sessionVersion++;
@@ -224,7 +235,7 @@ async function startSession(account) {
   el("account").hidden = false;
   el("workspace-appearance").append(el("theme"));
   el("workspace-language").append(el("language-setting"));
-  el("account-name").replaceChildren(node("strong", user.name), node("small", t(roles[user.role])));
+  renderAccount();
   el("account-avatar").textContent = user.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   el("admin-navigation").hidden = user.role !== "admin";
   el("open-upload").hidden = true;
@@ -234,8 +245,6 @@ async function startSession(account) {
   showView("library-view");
   await refreshDepartments();
   await refreshLibrary();
-  el("library-view").querySelector("h1").tabIndex = -1;
-  el("library-view").querySelector("h1").focus();
 }
 
 el("login").addEventListener("submit", async event => {
@@ -246,9 +255,9 @@ el("login").addEventListener("submit", async event => {
   el("login-status").textContent = t("Signing in…");
   try {
     const credentials = Object.fromEntries(new FormData(form));
-    const account = await send("/api/login", "POST", credentials);
+    await send("/api/login", "POST", credentials);
     form.reset();
-    await startSession(account);
+    await startSession(await api("/api/me"));
   } catch (error) {
     report(error, user ? "app-status" : "login-status");
   } finally {
@@ -273,7 +282,7 @@ el("logout").addEventListener("click", async event => {
 el("navigation").addEventListener("click", async event => {
   const view = event.target.closest("button[data-view]")?.dataset.view;
   if (!view || !user || (view === "admin-view" && user.role !== "admin")) return;
-  showView(view);
+  showView(view, event.detail > 0);
   try {
     await refreshDepartments();
     if (view === "admin-view") await refreshUsers();
@@ -753,7 +762,7 @@ el("language").addEventListener("change", event => {
   applyLanguage(event.currentTarget.value);
   localStorage.setItem("idms-language", locale);
   applyTheme(theme.getAttribute("aria-checked") === "true");
-  if (user) el("account-name").replaceChildren(node("strong", user.name), node("small", t(roles[user.role])));
+  if (user) renderAccount();
 });
 
 async function refreshDossiers() {
