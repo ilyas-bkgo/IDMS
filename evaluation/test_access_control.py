@@ -15,7 +15,7 @@ import ollama_client
 import storage
 from auth import SESSION_COOKIE, CurrentUser, hash_password, token_hash
 from main import app
-from models import Department, RestrictedAccess, Session, User, UserDepartment
+from models import Department, Document, RestrictedAccess, Session, User, UserDepartment
 from temporary_database import temporary_database
 
 PASSWORD = "test-only-password"
@@ -202,3 +202,64 @@ def test_hidden_document_ids_are_indistinguishable_from_missing_ids(library):
     response = alice.post("/api/ask", json={"document_id": docs["sales"], "question": "Find evidence"})
     assert response.status_code == 200
     assert sent["evidence"] == [["sales evidence"]]
+
+
+def upload_to_same_department(client, document_id):
+    with storage.database() as db:
+        department_id = db.get(Document, document_id).department_id
+    pdf = (storage.FILES / f"{document_id}.pdf").read_bytes()
+    return client.post(
+        "/api/documents",
+        params={"department_id": department_id, "confidentiality": "department"},
+        files={"file": ("new.pdf", pdf, "application/pdf")},
+    )
+
+
+def test_employee_cannot_upload_delete_or_change_confidentiality_for_visible_document(library):
+    docs, _, sign_in, _ = library
+    employee = sign_in("alice")
+    document_id = docs["sales"]
+    path = f"/api/documents/{document_id}"
+    assert employee.get(f"{path}/pdf").status_code == 200
+
+    assert upload_to_same_department(employee, document_id).status_code == 403
+    assert employee.delete(path).status_code == 403
+    assert employee.patch(f"{path}/confidentiality", json={"confidentiality": "company"}).status_code == 403
+    with storage.database() as db:
+        assert db.get(Document, document_id).confidentiality == "department"
+
+
+def test_manager_cannot_upload_delete_or_change_confidentiality_in_another_department(library):
+    docs, _, sign_in, _ = library
+    manager = sign_in("manager")
+    document_id = docs["finance"]
+    path = f"/api/documents/{document_id}"
+
+    assert upload_to_same_department(manager, document_id).status_code == 403
+    assert manager.delete(path).status_code == 404
+    assert manager.patch(f"{path}/confidentiality", json={"confidentiality": "company"}).status_code == 404
+
+    # Company-wide visibility still doesn't give this manager write access in Finance.
+    with storage.database() as db:
+        db.get(Document, document_id).confidentiality = "company"
+    assert manager.get(f"{path}/pdf").status_code == 200
+    assert manager.delete(path).status_code == 403
+    assert manager.patch(f"{path}/confidentiality", json={"confidentiality": "restricted"}).status_code == 403
+
+
+def test_manager_can_upload_delete_and_change_confidentiality_in_own_department(library, monkeypatch):
+    docs, _, sign_in, _ = library
+    manager = sign_in("manager")
+    monkeypatch.setattr("main.extract_passages", lambda path: (1, [], [(1, "Uploaded evidence")]))
+
+    upload = upload_to_same_department(manager, docs["sales"])
+    assert upload.status_code == 201
+    document_id = upload.json()["id"]
+    path = f"/api/documents/{document_id}"
+    assert manager.patch(f"{path}/confidentiality", json={"confidentiality": "company"}).status_code == 204
+    with storage.database() as db:
+        assert db.get(Document, document_id).confidentiality == "company"
+
+    assert manager.delete(path).status_code == 204
+    assert manager.get(f"{path}/pdf").status_code == 404
+    assert not (storage.FILES / f"{document_id}.pdf").exists()
