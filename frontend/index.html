@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IDMS · Document Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=28">
-  <script src="/static/i18n.js?v=28" defer></script>
-  <script src="/static/app.js?v=28" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=29">
+  <script src="/static/i18n.js?v=29" defer></script>
+  <script src="/static/app.js?v=29" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -312,6 +312,31 @@
             <h2>Users</h2>
             <p id="users-status" class="status" role="status"></p>
             <ul id="users"></ul>
+          </section>
+          <section class="panel user-panel">
+            <details id="activity-panel">
+              <summary>Activity</summary>
+              <form id="activity-filters">
+                <div class="activity-filters">
+                  <div><label for="activity-user">User</label><select id="activity-user"></select></div>
+                  <div><label for="activity-action">Action</label><select id="activity-action"></select></div>
+                  <div><label for="activity-from">From date</label><input id="activity-from" type="date"></div>
+                  <div><label for="activity-to">To date</label><input id="activity-to" type="date"></div>
+                </div>
+                <button type="submit" class="secondary">Apply filters</button>
+              </form>
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Activity">
+                <table>
+                  <thead><tr><th scope="col">Date</th><th scope="col">User</th><th scope="col">Action</th><th scope="col">Document or dossier</th><th scope="col">Detail</th></tr></thead>
+                  <tbody id="activity-rows"></tbody>
+                </table>
+              </div>
+              <div class="actions">
+                <button class="secondary" type="button" id="activity-previous" disabled>Previous page</button>
+                <button class="secondary" type="button" id="activity-next" disabled>Next page</button>
+              </div>
+              <p id="activity-status" class="status" role="status"></p>
+            </details>
           </section>
         </div>
       </section>

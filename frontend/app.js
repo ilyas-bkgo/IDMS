@@ -141,6 +141,14 @@ function clearSession(message = "") {
   el("reset-password-dialog").close();
   el("temporary-password").textContent = "";
   el("password-settings").open = false;
+  el("activity-panel").open = false;
+  el("activity-filters").reset();
+  el("activity-rows").replaceChildren();
+  activityPeople = [];
+  activityRows = [];
+  activityDocuments.clear();
+  activityDossiers.clear();
+  activityFilters = new URLSearchParams();
   el("revoke-sessions-dialog").close();
   accountSessions = [];
   el("active-sessions").replaceChildren();
@@ -723,6 +731,8 @@ onSubmit("department", "department-status", async (form, data) => {
 
 async function refreshUsers() {
   const users = await api("/api/admin/users");
+  activityPeople = users;
+  if (el("activity-panel").open) renderActivityOptions();
   el("users").replaceChildren(...users.map(userRow));
   reveal(...el("users").children);
 }
@@ -762,6 +772,110 @@ onSubmit("reset-password-form", "reset-password-status", async () => {
   el("temporary-password-result").hidden = false;
   el("copy-temporary-password").focus();
 });
+
+const activityActions = {
+  login_success: ["Login succeeded", "login"],
+  login_failure: ["Login failed", "login"],
+  logout: ["Signed out", "login"],
+  document_upload: ["PDF uploaded.", "document"],
+  document_delete: ["PDF deleted.", "document"],
+  confidentiality_change: ["Confidentiality changed", "document"],
+  pdf_open: ["PDF opened", "document"],
+  search: ["Passage search", "document"],
+  ask: ["Question asked", "document"],
+  dossier_member_add: ["Dossier member added", "dossier"],
+  dossier_member_remove: ["Dossier member removed", "dossier"],
+  password_changed: ["Password changed", "account"],
+  password_reset: ["Password reset", "account"],
+  sessions_revoked: ["Other sessions revoked", "account"],
+};
+const activityPageSize = 20;
+let activityPage = 0;
+let activityPeople = [];
+let activityRows = [];
+let activityDocuments = new Map();
+let activityDossiers = new Map();
+let activityFilters = new URLSearchParams();
+
+function renderActivityOptions() {
+  const userFilter = el("activity-user");
+  const selected = userFilter.value;
+  userFilter.replaceChildren(new Option(t("All users"), ""), ...activityPeople.map(person => new Option(person.name, person.id)));
+  if (activityPeople.some(person => String(person.id) === selected)) userFilter.value = selected;
+  const actionFilter = el("activity-action");
+  options(actionFilter, { "": "All actions", ...Object.fromEntries(
+    Object.entries(activityActions).map(([action, [label]]) => [action, label]),
+  ) }, actionFilter.value);
+}
+
+function renderActivity() {
+  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  el("activity-rows").replaceChildren(...activityRows.slice(0, activityPageSize).map(entry => {
+    const row = node("tr");
+    const [label, family] = activityActions[entry.action] ?? [entry.action, "account"];
+    const action = node("td");
+    action.append(node("span", t(label), `badge activity-${family}`));
+    const subject = [activityDocuments.get(entry.document_id) ?? entry.document_id,
+      activityDossiers.get(entry.dossier_id) ?? entry.dossier_id].filter(Boolean).join(" · ");
+    row.append(
+      node("td", dateFormat.format(new Date(entry.created_at))),
+      node("td", activityPeople.find(person => person.id === entry.user_id)?.name ?? (entry.user_id ?? "—").toString()),
+      action, node("td", subject || "—"), node("td", entry.detail || "—"),
+    );
+    return row;
+  }));
+  el("activity-previous").disabled = activityPage === 0;
+  el("activity-next").disabled = activityRows.length <= activityPageSize;
+  el("activity-status").textContent = activityRows.length
+    ? t("Page {page}", { page: activityPage + 1 }) : t("No activity found.");
+}
+
+async function loadActivity(page, filters = activityFilters) {
+  const request = new URLSearchParams(filters);
+  request.set("limit", activityPageSize + 1);
+  request.set("offset", page * activityPageSize);
+  const panel = el("activity-panel");
+  if (panel.getAttribute("aria-busy") === "true") return;
+  panel.setAttribute("aria-busy", "true");
+  try {
+    const [rows, documents, dossiers] = await Promise.all([
+      api(`/api/admin/audit?${request}`), api("/api/documents"), api("/api/dossiers"),
+    ]);
+    activityPage = page;
+    activityFilters = filters;
+    activityRows = rows;
+    activityDocuments = new Map(documents.map(doc => [doc.id, doc.name]));
+    activityDossiers = new Map(dossiers.map(dossier => [dossier.id, dossier.reference]));
+    renderActivity();
+  } catch (error) {
+    report(error, "activity-status");
+  } finally {
+    panel.removeAttribute("aria-busy");
+  }
+}
+
+el("activity-panel").addEventListener("toggle", () => {
+  if (el("activity-panel").open && user?.role === "admin") {
+    renderActivityOptions();
+    loadActivity(0);
+  }
+});
+onSubmit("activity-filters", "activity-status", () => {
+  const filters = new URLSearchParams();
+  for (const key of ["user", "action"]) {
+    const value = el(`activity-${key}`).value;
+    if (value) filters.set(key === "user" ? "user_id" : key, value);
+  }
+  for (const [key, time] of [["from", "00:00:00"], ["to", "23:59:59.999"]]) {
+    const day = el(`activity-${key}`).value;
+    if (!day) continue;
+    const timestamp = new Date(`${day}T${time}`).toISOString();
+    filters.set(`date_${key}`, key === "to" ? timestamp.replace(".999Z", ".999999Z") : timestamp);
+  }
+  return loadActivity(0, filters);
+});
+el("activity-previous").addEventListener("click", () => loadActivity(activityPage - 1));
+el("activity-next").addEventListener("click", () => loadActivity(activityPage + 1));
 
 function userRow(account) {
   const item = node("li");
@@ -930,6 +1044,10 @@ el("language").addEventListener("change", event => {
   if (user) {
     renderAccount();
     renderAccountSessions();
+    if (user.role === "admin" && el("activity-panel").open) {
+      renderActivityOptions();
+      renderActivity();
+    }
   }
 });
 

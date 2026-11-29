@@ -9,6 +9,7 @@ def test_audit_endpoint_is_admin_only_and_filters_and_paginates(library):
     _, users, sign_in, _ = library
     employee = sign_in("alice")
     assert employee.get("/api/admin/audit").status_code == 403
+    assert sign_in("manager").get("/api/admin/audit").status_code == 403
     admin = sign_in("admin")
 
     for email in ("alice@example.invalid", "unknown@example.invalid"):

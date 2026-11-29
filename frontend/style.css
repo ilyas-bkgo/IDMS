@@ -664,3 +664,11 @@ button.dossier-item { padding: 12px 10px; }
 
 #force-password { max-inline-size: 480px; margin: 40px auto; }
 #temporary-password { overflow-wrap: anywhere; }
+
+.activity-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 8px 12px; }
+#activity-panel .table-scroll { margin-block-start: 12px; }
+#activity-rows td { overflow-wrap: anywhere; }
+.activity-login { background: var(--indexing-bg); color: var(--indexing-fg); }
+.activity-document { background: var(--company-bg); color: var(--company-fg); }
+.activity-dossier { background: var(--restricted-bg); color: var(--restricted-fg); }
+.activity-account { background: var(--department-bg); color: var(--department-fg); }
