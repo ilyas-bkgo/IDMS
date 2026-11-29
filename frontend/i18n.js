@@ -1,4 +1,5 @@
 const french = {
+  "Indexing was interrupted. Upload the PDF again.": "L’indexation a été interrompue. Importez à nouveau le PDF.",
   "Security": "Sécurité",
   "Active sessions": "Sessions actives",
   "Signed in: {date}": "Connexion : {date}",
@@ -184,6 +185,7 @@ const french = {
 };
 
 const arabic = {
+  "Indexing was interrupted. Upload the PDF again.": "توقفت الفهرسة. أعد رفع ملف PDF.",
   "Security": "الأمان",
   "Active sessions": "الجلسات النشطة",
   "Signed in: {date}": "تسجيل الدخول: {date}",

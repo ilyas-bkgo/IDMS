@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 
-from sqlalchemy import Text, cast, create_engine, delete, func, insert, literal_column, or_, select
+from sqlalchemy import Text, cast, create_engine, delete, func, insert, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
@@ -37,7 +37,9 @@ def initialize():
     FILES.mkdir(parents=True, exist_ok=True)
     # Alembic owns the schema. Fail at startup if the migration hasn't run.
     with database() as db:
-        db.execute(select(Document.id).limit(0))
+        db.execute(update(Document).where(Document.status == "processing").values(
+            status="failed", indexing_error="Indexing was interrupted. Upload the PDF again.",
+        ))
 
 
 def create_document(document_id, name, *, user, department_id, confidentiality, dossier_id=None):

@@ -101,3 +101,16 @@ def test_ocr_subprocesses_share_one_deadline_across_pages(tmp_path, monkeypatch)
         documents.extract_passages(path)
     assert timeouts == [60, 60, 50, 15]
     assert now == 120
+
+
+def test_startup_marks_interrupted_indexing_failed(library):
+    docs, _, _, _ = library
+    with storage.database() as db:
+        db.get(Document, docs["sales"]).status = "processing"
+    storage.initialize()
+    with storage.database() as db:
+        interrupted = db.get(Document, docs["sales"])
+        assert interrupted.status == "failed"
+        assert interrupted.indexing_error == "Indexing was interrupted. Upload the PDF again."
+        ready = db.get(Document, docs["company"])
+        assert ready.status == "ready" and ready.indexing_error is None
