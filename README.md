@@ -1,6 +1,6 @@
 # Intelligent Document Management System
 
-A local, single-user PDF library for a PFE project. Upload a PDF, find passages by meaning, then ask a question and open the source page behind the answer.
+A local PDF library for a PFE project. Signed-in users can find passages by meaning, ask questions, and open citations for documents they have permission to read.
 
 ## Run locally
 
@@ -30,7 +30,13 @@ Once PostgreSQL reports that it is accepting connections, create or update the s
 backend/.venv/bin/python -m alembic -c backend/alembic.ini upgrade head
 ```
 
-If you have an existing SQLite library, follow the import instructions below before starting the app. Then start Ollama and FastAPI:
+If you have an existing SQLite library, follow the import instructions below. Then create your first admin before signing in. Run this once and enter your password at the prompts:
+
+```bash
+backend/.venv/bin/python backend/manage.py create-admin --email admin@example.com --name "Library Admin"
+```
+
+Start Ollama and FastAPI:
 
 ```bash
 systemctl --user start ollama-local-rag
@@ -38,7 +44,7 @@ ollama list
 backend/.venv/bin/python -m uvicorn --app-dir backend main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend
 ```
 
-Open [the document library](http://127.0.0.1:8000) or [the interactive API docs](http://127.0.0.1:8000/docs). The `ollama-local-rag` service name is specific to this machine. On another machine, start Ollama and install `embeddinggemma:latest` and `qwen3:4b-instruct`.
+Use the [interactive API docs](http://127.0.0.1:8000/docs) to sign in before opening the [document library](http://127.0.0.1:8000). See [Access control](#access-control) for the browser workflow. The `ollama-local-rag` service name is specific to this machine. On another machine, start Ollama and install `embeddinggemma:latest` and `qwen3:4b-instruct`.
 
 For scanned PDFs on Fedora, install Poppler and Tesseract with the English and French language packs:
 
@@ -72,7 +78,45 @@ docker compose exec -T db pg_dump -U idms -d idms -Fc > "$backup_dir/library.dum
   printf 'Backup saved in %s\n' "$backup_dir"
 ```
 
-Keep the dump and PDF archive together. The dump contains searchable passages and vectors. The archive contains the originals needed to open citations. `pg_restore --list` checks that the dump's archive catalog can be read. [PostgreSQL 17 backup and restore tools](https://www.postgresql.org/docs/17/app-pgdump.html)
+Keep the dump and PDF archive together and restrict access to both. The dump contains searchable passages, vectors, account records, and password and session hashes. The archive contains the originals needed to open citations. `pg_restore --list` checks that the dump's archive catalog can be read. [PostgreSQL 17 backup and restore tools](https://www.postgresql.org/docs/17/app-pgdump.html)
+
+## Access control
+
+A role determines what a user can do. A document's confidentiality level determines who can read it.
+
+| Role | What the user can do |
+| --- | --- |
+| Admin | Read and manage all documents, create and disable accounts, change roles, create departments, and assign users to departments. |
+| Manager | Read documents under the rules below. Upload to their own departments and change confidentiality or delete documents they can read in those departments. |
+| Employee | List, open, search, and ask about documents they can read. |
+
+| Confidentiality | Who can read it |
+| --- | --- |
+| `company` | Any signed-in user. |
+| `department` | Members of the document's department and admins. |
+| `restricted` | Users explicitly named in `restricted_access` and admins. Department membership alone grants no access. |
+
+Uploads default to `restricted`. The upload API accepts `department_id` and `confidentiality` as query parameters. Managers supply a department they belong to. Admins can omit it for company or restricted documents. The current API has no endpoint for creating entries in `restricted_access`.
+
+The access-control migration puts existing PostgreSQL documents into **Legacy (admin only)** and marks them restricted with an empty access list. Existing PDFs therefore remain available to admins after the upgrade.
+
+### Sign in and try the API
+
+The web page uses the browser's session cookie. To sign in, open [API docs](http://127.0.0.1:8000/docs) in the same browser, open `POST /api/login`, select **Try it out**, and submit your email and password. Check `GET /api/me`, then open the [document library](http://127.0.0.1:8000) using the same host and port. To sign out, call `POST /api/logout`.
+
+Passwords are stored as Argon2id hashes. The browser keeps a random token in an `HttpOnly`, `SameSite=Lax` cookie, and PostgreSQL keeps only its hash. Sessions expire after eight hours. Logging out or disabling the account invalidates the session.
+
+### Filter before rank
+
+`visible_documents(user)` defines the list of document IDs the user may read. PostgreSQL uses that rule inside the passage query **before** it compares vectors and applies the top-three limit. A Finance passage with the highest similarity score never enters a Sales user's evidence unless that user has access.
+
+```text
+Signed-in user → allowed document IDs → eligible passages → rank → top three → Qwen
+```
+
+The same rule covers listings, downloads, short-document Q&A, worksheet counts, and library summaries. **All documents** means all documents visible to the current user. An inaccessible document ID returns `404`, the same response as a missing document.
+
+PostgreSQL row-level security is future hardening. The current policy is enforced by application queries.
 
 ## Read the code in this order
 
@@ -99,8 +143,8 @@ The original PDFs live in `data/pdfs/` under generated IDs. PostgreSQL stores th
 ### Searching and asking
 
 ```text
-Question → embed with the same model → score passages → return top three
-                                                   → for Q&A, send them to Qwen
+Question → embed with the same model → filter eligible passages → rank → return top three
+                                                                       → for Q&A, send them to Qwen
 ```
 
 Cosine similarity compares the directions of two vectors. PostgreSQL ranks every indexed passage in the selected scope by pgvector cosine distance. The app reports `1 - distance`, rounded to four decimal places. A higher score means the directions are closer.
@@ -117,7 +161,7 @@ An inventory question such as “How many documents are in the system, what are 
 
 Use the [PFE evaluation baseline](evaluation/README.md) to rerun the same queries, compare source pages and answer checks, and record response times. The runner uses a temporary library so it can measure a repeatable corpus independently of your normal uploads.
 
-1. Upload `TP_SQL_Jointures_Transactions.pdf` and `ex_analyse_mersie.pdf` from Downloads. Check the page and passage counts.
+1. Sign in as an admin and upload `TP_SQL_Jointures_Transactions.pdf` and `ex_analyse_mersie.pdf` from Downloads. Check the page and passage counts.
 2. Search all documents for “Quel est le nom de la coopérative féminine qui produit de l’huile d’argan ?” Check whether page 1 of `ex_analyse_mersie.pdf` appears in the top three.
 3. Ask the same question and verify that the answer names Tifawin and cites the original page. Click the citation.
 4. Ask what tool is used in the SQL exercise and check the cited page in the SQL PDF.
