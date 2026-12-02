@@ -3,6 +3,7 @@
 import json
 import math
 import os
+from unicodedata import name
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -65,6 +66,14 @@ def answer(question: str, sources: list[dict]) -> dict:
         "Return the IDs of passages that directly support your answer. "
         "If the passages do not answer the question, return an empty citations array."
     )
+    letters = [character for character in question if character.isalpha()]
+    if sum(name(character, "").startswith("ARABIC ") for character in letters) > len(letters) / 2:
+        system_prompt += (
+            " اكتب الإجابة بالعربية الفصحى، حتى لو كانت المصادر بالفرنسية. "
+            "ترجم الحقائق إلى صياغة عربية واضحة، وحافظ على الأرقام والتواريخ ووحدات المدة. "
+            "ترجم jours calendaires إلى أيام تقويمية، وjours ouvrables إلى أيام عمل. "
+            "لا تستنتج قاعدة قانونية غير مذكورة في المصدر."
+        )
     user_message = {
         "role": "user",
         "content": json.dumps({"question": question, "passages": evidence}, ensure_ascii=False),

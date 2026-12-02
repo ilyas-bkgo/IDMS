@@ -64,3 +64,18 @@ def test_chat_handles_non_objects_and_preserves_retry_sources(monkeypatch):
     }
     assert payloads[0]["messages"][-1] == payloads[1]["messages"][-1]
     assert payloads[0]["messages"][0] != payloads[1]["messages"][0]
+
+
+
+def test_arabic_questions_get_explicit_language_and_duration_guidance(monkeypatch):
+    def respond(request):
+        payload = json.loads(request.data)
+        assert "العربية الفصحى" in payload["messages"][0]["content"]
+        assert "أيام تقويمية" in payload["messages"][0]["content"]
+        assert "أيام عمل" in payload["messages"][0]["content"]
+        return {"message": {"content": json.dumps({"answer": "٣٧ يومًا تقويميًا", "citations": [1]})}}
+
+    mock_http(monkeypatch, respond)
+    source = {"text": "Le préavis est de 37 jours calendaires.", "page": 2}
+    result = ollama_client.answer("ما مدة الإشعار المسبق اللازمة لإنهاء العقد؟", [source])
+    assert result["sources"] == [source]

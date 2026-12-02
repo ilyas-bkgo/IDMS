@@ -1,6 +1,9 @@
 const iconPaths = {
   dock: "M3 5h18v14H3z M15 5v14",
   lock: "M6 10h12v10H6z M8 10V7a4 4 0 0 1 8 0v3",
+  shield: "M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10z M9 12l2 2 4-4",
+  download: "M12 4v12m-4-4 4 4 4-4M5 17v3h14v-3",
+  refresh: "M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 12-3l3 6M4 12l3 6a7 7 0 0 0 12-3",
   close: "M6 6l12 12 M18 6L6 18",
   send: "M12 19V5 M6 11l6-6 6 6",
   scales: "M12 3v17 M7 21h10 M4 7h16 M5 7l-3 6h6L5 7z M19 7l-3 6h6l-3-6z M3 13c0 2 4 2 4 0 M17 13c0 2 4 2 4 0",
@@ -1260,6 +1263,7 @@ const wantsDark = matchMedia("(prefers-color-scheme: dark)").matches;
 
 function applyTheme(dark) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#10100f" : "#f6f5f2";
   theme.setAttribute("aria-checked", String(dark));
   theme.title = dark ? t("Switch to light mode") : t("Switch to dark mode");
 }
@@ -1406,6 +1410,7 @@ function dossierFileMenu(doc) {
   const actions = node("div", null, "file-menu-actions");
   const download = node("a", t("Download PDF"));
   download.href = `/api/documents/${doc.id}/pdf?download=true`;
+  download.prepend(icon("download"));
   function closeMenu() {
     menu.open = false;
     summary.focus();
@@ -1421,6 +1426,7 @@ function dossierFileMenu(doc) {
   if (doc.can_manage) {
     const retry = node("button", t("Re-process PDF"), "secondary");
     retry.type = "button";
+    retry.prepend(icon("refresh"));
     retry.disabled = doc.status === "processing" || doc.size_bytes === null;
     retry.addEventListener("click", async () => {
       closeMenu();

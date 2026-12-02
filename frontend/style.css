@@ -2,25 +2,26 @@
   font: 14px/1.55 "Inter", "Segoe UI", "Liberation Sans", Arial, sans-serif;
   color: var(--ink);
   background: var(--canvas);
-  --ink: #222321;
-  --canvas: #f7f7f6;
+  --ink: #242421;
+  --canvas: #f6f5f2;
   --surface: #fff;
   --field: #fff;
-  --accent: #205752;
-  --accent-hover: #194843;
-  --accent-wash: #e4eeeb;
+  --accent: #225650;
+  --accent-hover: #16443f;
+  --accent-wash: #e6efeb;
   --strong-neutral: #30312e;
   --on-neutral: #fff;
   --button-hover-ink: #fff;
   --button-ink: #fff;
-  --muted: #575852;
-  --line: #e2e2df;
-  --input-line: #888982;
-  --subtle: #f0f0ee;
-  --answer: #f2f2ef;
+  --muted: #55564f;
+  --line: #dedcd5;
+  --input-line: #85847d;
+  --subtle: #efede8;
+  --answer: #f2f0eb;
   --focus: var(--accent);
+  --panel-gutter: clamp(16px, 2vw, 26px);
   --header: #fff;
-  --table-header: #f3f3f1;
+  --table-header: #f4f2ed;
   --table-text: #41423d;
   --art-base: #20211f;
   --art-glow: #494943;
@@ -42,28 +43,28 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --ink: #f4f4f3;
-  --canvas: #0a0a0a;
-  --surface: #141414;
-  --field: #101010;
+  --canvas: #10100f;
+  --surface: #181817;
+  --field: #131312;
   --accent: #eeeeed;
   --accent-hover: #ffffff;
-  --accent-wash: #262626;
+  --accent-wash: #292723;
   --strong-neutral: #eeeeed;
-  --on-neutral: #141414;
-  --button-ink: #141414;
+  --on-neutral: #181817;
+  --button-ink: #181817;
   --button-hover-ink: var(--button-ink);
-  --muted: #bdbdbc;
-  --line: #333333;
-  --input-line: #797979;
-  --subtle: #222222;
-  --answer: #1d1d1d;
-  --focus: var(--accent);
-  --header: #101010;
-  --table-header: #222222;
+  --muted: #c0beb8;
+  --line: #363531;
+  --input-line: #76746d;
+  --subtle: #242422;
+  --answer: #21201e;
+  --focus: var(--brass);
+  --header: #131312;
+  --table-header: #242422;
   --table-text: #dededd;
   --art-base: #171717;
   --art-glow: #393939;
-  --art-line: #bdbdbc;
+  --art-line: #c0beb8;
   --backdrop: #080808b8;
   --danger: #ffa9b3;
   --danger-line: #8e4f59;
@@ -76,7 +77,7 @@
   --indexing-bg: #45391f;
   --indexing-fg: #f2d295;
   --shadow: 0 8px 24px #08080845;
-  --brass: #b69a67;
+  --brass: #c8a86f;
 }
 
 * { box-sizing: border-box; }
@@ -100,7 +101,7 @@ h2 { font-size: 1.24rem; letter-spacing: -.02em; }
 h3 { font-size: 1.02rem; }
 .page-heading { margin: 0 0 22px; }
 .page-heading p { margin: 5px 0 0; }
-.panel { background: var(--surface); padding: 24px; border-radius: 14px; border: 1px solid var(--line); box-shadow: var(--shadow); min-width: 0; }
+.panel { background: var(--surface); padding: var(--panel-gutter); border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow); min-width: 0; }
 .sign-in { display: grid; grid-template-columns: 1fr 1fr; max-width: 980px; margin: clamp(20px, 7vh, 84px) auto; padding: 0; overflow: hidden; border-radius: 20px; }
 .sign-in-form { padding: clamp(26px, 5vw, 68px); align-self: center; }
 .sign-in-form h1 { font-size: clamp(2rem, 4vw, 2.8rem); }
@@ -867,7 +868,7 @@ button.dossier-item { grid-template-columns: auto minmax(0, 1fr); align-items: s
 [data-theme="dark"] .dossier-item[aria-pressed="true"] { border-color: var(--line); border-inline-start: 2px solid var(--brass); box-shadow: none; }
 [data-theme="dark"] .matter-header { background: var(--surface); }
 [data-theme="dark"] :is(#dossier-list-panel, #dossier-detail, #dossier-assistant, #pdf-preview) {
-  border: 1px solid #333333;
+  border: 1px solid var(--line);
   box-shadow: none;
 }
 [data-theme="dark"] .ask-dossier.secondary { background: #eeeeed; color: #141414; border-color: #eeeeed; }
@@ -965,4 +966,52 @@ button.dossier-item { grid-template-columns: auto minmax(0, 1fr); align-items: s
 @container (590px <= width < 740px) {
   .matter-file-actions > .row-action { min-width: 34px; min-height: 32px; padding: 6px; }
   .matter-file-actions > .row-action > span { display: none; }
+}
+
+
+/* Carry the same typography, spacing and controls through each workspace view. */
+.workspace-main { padding-block-start: clamp(22px, 3.1vw, 42px); }
+.workspace-main > .status:empty, .workspace-main > section > .status:empty { display: none; }
+:is(.page-heading h1, .matter-title h2, .sign-in h1) {
+  font-family: Georgia, "Liberation Serif", serif;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+.page-heading h1 { font-size: clamp(1.9rem, 3vw, 2.65rem); line-height: 1.1; }
+:lang(ar) :is(.page-heading h1, .matter-title h2, .sign-in h1) {
+  font-family: inherit;
+  letter-spacing: normal;
+}
+.page-heading { margin-block-end: clamp(16px, 2vw, 26px); }
+.split-heading { align-items: flex-start; }
+.sidebar { background: var(--header); }
+.sidebar .brand-mark { border: 1px solid var(--line); }
+.sidebar nav button, .sidebar button.settings-nav { border-radius: 8px; }
+[data-theme="dark"] .sidebar nav button[aria-current],
+[data-theme="dark"] button.settings-nav[aria-current] {
+  box-shadow: none;
+  border-inline-start: 2px solid var(--brass);
+}
+.matter-header { gap: 10px 16px; }
+.matter-breadcrumb { font-size: .875rem; }
+.matter-file-info, .source-heading { min-inline-size: 0; }
+.matter-file-info > a, .source-heading strong { overflow-wrap: anywhere; }
+.file-menu-actions :is(a, button) { display: flex; align-items: center; gap: 8px; }
+.file-menu-actions .icon { width: 15px; height: 15px; flex: none; }
+.table-heading, .settings-card { gap: 14px; }
+thead { font-weight: 650; }
+#assistant-page { margin-inline: auto; }
+#assistant-output { min-inline-size: 0; }
+#answer { border: 1px solid var(--line); border-radius: 10px; }
+#answer-citations a { min-width: 30px; min-height: 29px; display: inline-grid; place-items: center; }
+#answer-citations a:hover { background: var(--accent); color: var(--button-ink); }
+#preview-excerpt { border-inline-start-color: var(--accent); }
+[data-theme="dark"] #preview-excerpt { border-inline-start-color: var(--brass); }
+button, .file-menu summary { touch-action: manipulation; }
+@media (max-width: 720px) {
+  .workspace-main { padding-block-start: 18px; }
+  .page-heading h1 { font-size: 1.9rem; }
+  .split-heading { flex-wrap: wrap; }
+  .matter-file-metadata { gap: 4px 12px; }
+  .sidebar nav button { min-height: 38px; }
 }
