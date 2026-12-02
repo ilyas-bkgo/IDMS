@@ -220,6 +220,8 @@ function clearSession(message = "") {
   el("create-dossier-panel").close();
   dossiers = [];
   selectedDossier = null;
+  el("dossiers-view").classList.remove("show-matter-detail");
+  el("library-search").value = "";
   selectedMatterTab = "documents";
   uploadDossier = null;
   libraryDocuments = [];
@@ -237,6 +239,7 @@ function clearSession(message = "") {
   departments = [];
   for (const id of ["app", "account", "startup", "answer", "submitted-question"]) el(id).hidden = true;
   el("submitted-question").textContent = "";
+  el("assistant-start").hidden = false;
   el("submitted-scope").hidden = true;
   el("submitted-scope").textContent = "";
   for (const id of ["documents", "users", "departments", "results"]) el(id).replaceChildren();
@@ -335,6 +338,7 @@ function showView(id, fromPointer = false) {
   el("library-view").hidden = id !== "library-view";
   el("ask-view").hidden = id !== "ask-view";
   el("dossiers-view").hidden = id !== "dossiers-view";
+  if (id === "dossiers-view") el("dossiers-view").classList.remove("show-matter-detail");
   el("admin-view").hidden = id !== "admin-view";
   el("settings-view").hidden = id !== "settings-view";
   if (id === "settings-view") el("workspace-settings").setAttribute("aria-current", "page");
@@ -527,6 +531,7 @@ function renderLibrary(docs, animate = true) {
   el("empty-library").hidden = docs.length !== 0;
   for (const doc of docs) {
     const item = node("tr");
+    item.dataset.search = [doc.name, doc.department_name].filter(Boolean).join(" ");
     const name = node("th");
     name.scope = "row";
     const detail = [t("{count} passages", { count: doc.passage_count }),
@@ -556,9 +561,24 @@ function renderLibrary(docs, animate = true) {
     item.append(name, node("td", doc.department_name ?? "—"), confidentiality, node("td", doc.status === "ready" ? String(doc.pages) : "—"), actions);
     el("documents").append(item);
   }
+  filterLibrary();
   setQueryButtons();
   if (animate) reveal(...el("documents").children, el("empty-library"));
 }
+
+function filterLibrary() {
+  const query = el("library-search").value.trim().toLocaleLowerCase(locale);
+  const rows = [...el("documents").rows];
+  let count = 0;
+  for (const row of rows) {
+    row.hidden = !row.dataset.search.toLocaleLowerCase(locale).includes(query);
+    if (!row.hidden) count++;
+  }
+  el("document-count").textContent = count;
+  el("library-no-match").hidden = count > 0 || rows.length === 0;
+}
+
+el("library-search").addEventListener("input", filterLibrary);
 
 function renderScopes() {
   const scope = el("scope");
@@ -578,9 +598,12 @@ function openScopedAssistant(scope, trigger) {
 }
 
 function askDocumentButton(doc) {
-  const ask = node("button", t("Ask this document"), "secondary row-action");
+  const label = t("Ask this document");
+  const ask = node("button", null, "secondary row-action");
   ask.type = "button";
-  ask.prepend(icon("spark"));
+  ask.setAttribute("aria-label", label);
+  ask.title = label;
+  ask.append(icon("spark"), node("span", label));
   ask.addEventListener("click", () => openScopedAssistant(doc.id, ask));
   return ask;
 }
@@ -1190,6 +1213,7 @@ el("query").addEventListener("submit", async event => {
     : { document_id: selection || null };
   el("submitted-scope").textContent = scope.selectedOptions[0]?.textContent || "";
   el("submitted-scope").hidden = false;
+  el("assistant-start").hidden = true;
   el("submitted-question").textContent = question;
   el("submitted-question").hidden = false;
   el("question").value = "";
@@ -1289,6 +1313,7 @@ function selectMatchingDossier() {
     closePreview();
     if (!el("dossier-assistant").hidden) closeAssistant();
     selectedDossier = matches[0]?.id ?? null;
+    if (selectedDossier === null) el("dossiers-view").classList.remove("show-matter-detail");
     selectedMatterTab = "documents";
   }
 }
@@ -1306,6 +1331,19 @@ function documentCount(count) {
 
 function caseStatus(status) {
   return node("span", t(status === "closed" ? "Closed" : "Open"), `badge case-status case-${status}`);
+}
+
+const compactDossiers = matchMedia("(width <= 850px)");
+
+function openMatterDetail() {
+  el("dossiers-view").classList.add("show-matter-detail");
+  if (compactDossiers.matches) el("matter-title")?.focus();
+}
+
+function returnToMatterList() {
+  el("dossiers-view").classList.remove("show-matter-detail");
+  if (compactDossiers.matches) el("dossier-list").querySelector('[aria-pressed="true"]')?.focus();
+  else el("matter-search").focus();
 }
 
 function renderMatterIndex(focusSelection = false) {
@@ -1329,14 +1367,19 @@ function renderMatterIndex(focusSelection = false) {
     button.append(mark, caption);
     button.setAttribute("aria-pressed", String(dossier.id === selectedDossier));
     button.addEventListener("click", async () => {
-      if (selectedDossier === dossier.id) return;
+      if (selectedDossier === dossier.id) {
+        openMatterDetail();
+        return;
+      }
       closePreview();
       if (!el("dossier-assistant").hidden) closeAssistant();
       selectedDossier = dossier.id;
       selectedMatterTab = "documents";
       el("dossier-status").textContent = "";
       try {
-        await renderDossiers(true);
+        const rendering = renderDossiers(!compactDossiers.matches);
+        openMatterDetail();
+        await rendering;
       } catch (error) {
         report(error, "dossier-status");
       }
@@ -1439,6 +1482,7 @@ async function renderDossiers(focusSelection = false) {
   const title = node("div", null, "matter-title");
   const caseTitle = node("h2", selected.title);
   caseTitle.id = "matter-title";
+  caseTitle.tabIndex = -1;
   const meta = node("div", null, "matter-metadata");
   meta.append(node("span", selected.department_name), caseStatus(selected.status));
   title.append(caseTitle, meta);
@@ -1449,7 +1493,7 @@ async function renderDossiers(focusSelection = false) {
   index.href = "#matter-search";
   index.addEventListener("click", event => {
     event.preventDefault();
-    el("matter-search").focus();
+    returnToMatterList();
   });
   const current = node("span", selected.reference);
   current.setAttribute("aria-current", "page");
@@ -1663,6 +1707,7 @@ onSubmit("create-dossier", "create-dossier-status", async (form, data) => {
   el("matter-search").value = "";
   el("matter-status-filter").value = "";
   await refreshDossiers();
+  openMatterDetail();
   el("dossier-status").textContent = t("Dossier created.");
 });
 

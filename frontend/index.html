@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IDMS · Document Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=34">
-  <script src="/static/i18n.js?v=34" defer></script>
-  <script src="/static/app.js?v=34" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=36">
+  <script src="/static/i18n.js?v=36" defer></script>
+  <script src="/static/app.js?v=36" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -89,7 +89,13 @@
         <p id="upload-unavailable" class="status" hidden>Ask an admin to assign you to a department before uploading.</p>
         <p id="document-status" class="status" role="status"></p>
         <div class="panel document-panel" id="library-panel">
-          <div class="table-heading"><h2>Documents</h2><span id="document-count" class="badge"></span></div>
+          <div class="table-heading library-toolbar">
+            <div class="library-title"><h2>Documents</h2><span id="document-count" class="badge"></span></div>
+            <label class="matter-search library-search" data-icon="search">
+              <span class="visually-hidden">Find a document</span>
+              <input id="library-search" type="search" name="library-search" autocomplete="off" placeholder="Find a document…">
+            </label>
+          </div>
           <div class="table-scroll" tabindex="0" role="region" aria-label="Document table">
             <table>
               <thead><tr><th scope="col">Name</th><th scope="col">Department</th><th scope="col">Confidentiality</th><th scope="col">Pages</th><th scope="col">Actions</th></tr></thead>
@@ -98,6 +104,7 @@
           </div>
           <div class="skeleton-list" aria-hidden="true"><i></i><i></i><i></i></div>
           <p id="empty-library" class="muted" hidden>No documents are available to you.</p>
+          <p id="library-no-match" class="muted" role="status" hidden>No matching documents.</p>
         </div>
 
         <dialog id="access-panel" class="panel" aria-labelledby="access-title">
@@ -187,6 +194,7 @@
         <div id="assistant-page">
           <div id="assistant-content">
             <div id="assistant-output">
+              <p id="assistant-start" class="assistant-start">Choose a scope, then ask a question or find a passage. Open a citation to verify its source.</p>
               <p id="submitted-scope" hidden></p>
               <p id="submitted-question" dir="auto" hidden></p>
               <p id="query-status" class="status" role="status"></p>
@@ -400,9 +408,9 @@
         <p id="preview-status" class="status" role="status"></p>
         <img id="preview-image" alt="" hidden>
         <div class="preview-controls">
-          <button id="preview-previous" class="secondary" type="button">Previous page</button>
+          <button id="preview-previous" class="secondary" type="button" data-icon="chevron" aria-label="Previous page" title="Previous page"></button>
           <span id="preview-page" aria-live="polite"></span>
-          <button id="preview-next" class="secondary" type="button">Next page</button>
+          <button id="preview-next" class="secondary" type="button" data-icon="chevron" aria-label="Next page" title="Next page"></button>
         </div>
         <a id="preview-original" target="_blank" rel="noopener">Open original PDF</a>
       </aside>

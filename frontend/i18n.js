@@ -272,6 +272,10 @@ const french = {
   "Document": "Document",
   "Size": "Taille",
   "Uploaded by": "Déposé par",
+  "Find a document": "Rechercher un document",
+  "Find a document…": "Rechercher un document…",
+  "No matching documents.": "Aucun document trouvé.",
+  "Choose a scope, then ask a question or find a passage. Open a citation to verify its source.": "Choisissez un périmètre, puis posez une question ou recherchez un passage. Ouvrez une citation pour vérifier sa source.",
 };
 
 const arabic = {
@@ -553,6 +557,10 @@ const arabic = {
   "Document": "المستند",
   "Size": "الحجم",
   "Uploaded by": "رفع بواسطة",
+  "Find a document": "ابحث عن مستند",
+  "Find a document…": "ابحث عن مستند…",
+  "No matching documents.": "لا توجد مستندات مطابقة.",
+  "Choose a scope, then ask a question or find a passage. Open a citation to verify its source.": "اختر نطاقًا، ثم اطرح سؤالًا أو ابحث عن مقطع. افتح الاستشهاد للتحقق من المصدر.",
 };
 const translations = { fr: french, en: {}, ar: arabic };
 let locale;

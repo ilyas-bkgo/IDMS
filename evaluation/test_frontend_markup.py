@@ -91,3 +91,12 @@ def test_workspace_skip_link_and_pdf_dialog_have_accessible_targets():
     dialog, _ = markup.by_id("preview-dialog")
     assert preview["aria-labelledby"] == dialog["aria-labelledby"] == "pdf-preview-title"
     assert any(tag == "dialog" and attrs == dialog for (tag, attrs), _ in markup.elements)
+
+
+def test_library_filter_and_assistant_start_are_present():
+    markup = FrontendMarkup()
+    search, parents = markup.by_id("library-search")
+    assert search["type"] == "search"
+    assert any(tag == "label" for tag, _ in parents)
+    assert markup.by_id("library-no-match")[0]["role"] == "status"
+    assert any(parent.get("id") == "assistant-output" for _, parent in markup.by_id("assistant-start")[1])
