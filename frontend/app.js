@@ -108,10 +108,91 @@ function pdfLink(id, label, page) {
   return link;
 }
 
+let preview = null;
+
+function updatePreviewSelection() {
+  for (const row of el("dossier-detail").querySelectorAll("[data-preview-document]")) {
+    const selected = row.dataset.previewDocument === preview?.id;
+    row.classList.toggle("preview-selected", selected);
+    const label = row.querySelector(".preview-selection-label");
+    label.hidden = !selected;
+    const filename = row.querySelector(".preview-file-link");
+    if (selected) filename.setAttribute("aria-current", "true");
+    else filename.removeAttribute("aria-current");
+  }
+}
+
+function closePreview(returnFocus = false) {
+  const trigger = preview?.trigger;
+  preview = null;
+  const panel = el("pdf-preview");
+  panel.hidden = true;
+  el("preview-image").removeAttribute("src");
+  el("preview-image").hidden = true;
+  el("preview-name").textContent = "";
+  el("preview-excerpt").textContent = "";
+  el("preview-original").removeAttribute("href");
+  updatePreviewSelection();
+  if (returnFocus && trigger?.isConnected) trigger.focus();
+}
+
+function renderPreview() {
+  const { id, name, page, pages, citedPage, excerpt, citation } = preview;
+  const isCitedPage = page === citedPage;
+  el("preview-name").textContent = name;
+  el("preview-excerpt").textContent = isCitedPage ? excerpt : "";
+  el("preview-excerpt").hidden = !isCitedPage || !excerpt;
+  el("preview-citation").textContent = citation || "";
+  el("preview-citation").hidden = !isCitedPage || !citation;
+  el("preview-page").textContent = t(pages ? "Page {page} of {pages}" : "Page {page}", { page, pages });
+  el("preview-previous").disabled = page <= 1;
+  el("preview-next").disabled = !pages || page >= pages;
+  el("preview-original").href = `/api/documents/${encodeURIComponent(id)}/pdf#page=${page}`;
+  const image = el("preview-image");
+  image.hidden = true;
+  image.alt = t("PDF preview, page {page}", { page });
+  el("preview-status").textContent = t("Loading preview…");
+  image.src = `/api/documents/${encodeURIComponent(id)}/preview/${page}`;
+}
+
+function previewLink(link, { id, name, page = 1, excerpt = "", citation = null }) {
+  link.addEventListener("click", event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    preview = { id, name, page, pages: libraryDocuments.find(doc => doc.id === id)?.pages,
+      citedPage: page, excerpt, citation, trigger: link };
+    el("pdf-preview").hidden = false;
+    updatePreviewSelection();
+    renderPreview();
+    el("pdf-preview-title").focus();
+  });
+  return link;
+}
+
+el("preview-image").addEventListener("load", event => {
+  if (!preview) return;
+  event.currentTarget.hidden = false;
+  el("preview-status").textContent = "";
+});
+el("preview-image").addEventListener("error", () => {
+  if (preview) el("preview-status").textContent = t("Preview unavailable. You can open the original PDF.");
+});
+el("close-preview").addEventListener("click", () => closePreview(true));
+el("pdf-preview").addEventListener("keydown", event => {
+  if (event.key === "Escape") closePreview(true);
+});
+for (const [id, step] of [["preview-previous", -1], ["preview-next", 1]]) {
+  el(id).addEventListener("click", () => {
+    preview.page += step;
+    renderPreview();
+  });
+}
+
 function clearSession(message = "") {
   sessionVersion++;
   clearTimeout(indexingPoll);
   closeAssistant();
+  closePreview();
   el("upload-panel").close();
   el("create-dossier-panel").close();
   dossiers = [];
@@ -184,19 +265,23 @@ function reveal(...elements) {
 
 let assistantTrigger;
 
-function openAssistant(trigger) {
+function openAssistant(trigger, inDossier = false) {
   assistantTrigger = trigger;
   const drawer = el("assistant-drawer");
-  drawer.append(el("assistant-content"));
-  drawer.hidden = false;
-  el("open-assistant").setAttribute("aria-expanded", "true");
-  reveal(drawer);
+  const inline = el("dossier-assistant");
+  const panel = inDossier ? inline : drawer;
+  panel.append(el("assistant-content"));
+  drawer.hidden = inDossier;
+  inline.hidden = !inDossier;
+  el("open-assistant").setAttribute("aria-expanded", String(!inDossier));
+  reveal(panel);
   el("question").focus();
 }
 
 function closeAssistant(returnFocus = false) {
   el("assistant-page").append(el("assistant-content"));
   el("assistant-drawer").hidden = true;
+  el("dossier-assistant").hidden = true;
   el("open-assistant").setAttribute("aria-expanded", "false");
   if (returnFocus) (assistantTrigger?.isConnected ? assistantTrigger : el("open-assistant")).focus();
   assistantTrigger = null;
@@ -207,11 +292,16 @@ el("open-assistant").addEventListener("click", event => {
   else openScopedAssistant("", event.currentTarget);
 });
 el("close-assistant").addEventListener("click", () => closeAssistant(true));
-el("assistant-drawer").addEventListener("keydown", event => {
-  if (event.key === "Escape") closeAssistant(true);
-});
+el("close-dossier-assistant").addEventListener("click", () => closeAssistant(true));
+for (const id of ["assistant-drawer", "dossier-assistant"]) {
+  el(id).addEventListener("keydown", event => {
+    if (event.key === "Escape") closeAssistant(true);
+  });
+}
 
 function showView(id, fromPointer = false) {
+  closePreview();
+  if (id !== "dossiers-view" && !el("dossier-assistant").hidden) closeAssistant();
   if (id === "ask-view") {
     closeAssistant();
     el("scope").value = "";
@@ -407,6 +497,7 @@ async function refreshLibrary() {
 
 function renderLibrary(docs, animate = true) {
   libraryDocuments = docs;
+  if (preview && !docs.some(doc => doc.id === preview.id)) closePreview();
   renderScopes();
   el("documents").replaceChildren();
   el("document-count").textContent = String(docs.length);
@@ -460,7 +551,7 @@ function renderScopes() {
 function openScopedAssistant(scope, trigger) {
   el("query").elements["query-mode"].value = "ask";
   el("scope").value = scope;
-  openAssistant(trigger);
+  openAssistant(trigger, Boolean(scope) && Boolean(trigger.closest("#dossier-detail")));
 }
 
 function askDocumentButton(doc) {
@@ -1028,7 +1119,8 @@ el("copy-answer").addEventListener("click", async () => {
 
 function appendSource(source, index, mode) {
   const card = node("article");
-  const link = pdfLink(source.document_id, "", source.page);
+  const target = { id: source.document_id, name: source.name, page: source.page, excerpt: source.text };
+  const link = previewLink(pdfLink(source.document_id, "", source.page), target);
   const heading = node("span", null, "source-heading");
   const name = node("strong", source.name);
   name.dir = "auto";
@@ -1044,7 +1136,9 @@ function appendSource(source, index, mode) {
 
   if (mode === "ask" && !el("answer").hidden) {
     const item = node("li");
-    const citation = pdfLink(source.document_id, String(index + 1), source.page);
+    const citation = previewLink(
+      pdfLink(source.document_id, String(index + 1), source.page), { ...target, citation: index + 1 },
+    );
     citation.classList.add("badge", "citation");
     citation.setAttribute("aria-label", t("Open {name}, page {page}", { name: source.name, page: source.page }));
     item.append(citation);
@@ -1169,6 +1263,8 @@ function matchingDossiers() {
 function selectMatchingDossier() {
   const matches = matchingDossiers();
   if (!matches.some(dossier => dossier.id === selectedDossier)) {
+    closePreview();
+    if (!el("dossier-assistant").hidden) closeAssistant();
     selectedDossier = matches[0]?.id ?? null;
     selectedMatterTab = "documents";
   }
@@ -1211,6 +1307,8 @@ function renderMatterIndex(focusSelection = false) {
     button.setAttribute("aria-pressed", String(dossier.id === selectedDossier));
     button.addEventListener("click", async () => {
       if (selectedDossier === dossier.id) return;
+      closePreview();
+      if (!el("dossier-assistant").hidden) closeAssistant();
       selectedDossier = dossier.id;
       selectedMatterTab = "documents";
       el("dossier-status").textContent = "";
@@ -1338,6 +1436,7 @@ async function renderDossiers(focusSelection = false) {
   const actions = node("div", null, "matter-header-actions");
   const ask = node("button", t("Ask this dossier"), "secondary");
   ask.type = "button";
+  ask.classList.add("ask-dossier");
   ask.prepend(icon("spark"));
   ask.addEventListener("click", () => openScopedAssistant(`dossier:${selected.id}`, ask));
   actions.append(ask);
@@ -1369,7 +1468,11 @@ async function renderDossiers(focusSelection = false) {
   documentHeading.append(node("h3", t("Documents")), node("span", String(pdfs.length), "badge"));
   documents.append(documentHeading);
   if (pdfs.length) {
+    const columns = node("div", null, "matter-column-headings");
+    columns.setAttribute("aria-hidden", "true");
+    for (const title of ["Document", "Uploaded", "Size", "Uploaded by"]) columns.append(node("span", t(title)));
     const list = node("ul");
+    documents.append(columns);
     for (const doc of pdfs) {
       const item = node("li", null, "matter-file");
       const documentIcon = node("span", null, "file-mark");
@@ -1377,26 +1480,37 @@ async function renderDossiers(focusSelection = false) {
       const file = node("div", null, "matter-file-info");
       const badges = node("div", null, "document-badges");
       badges.append(indexingBadge(doc, "dossier"), confidentialityBadge(doc));
-      file.append(pdfLink(doc.id, doc.name), badges);
+      const filename = pdfLink(doc.id, doc.name);
+      if (doc.status === "ready" && doc.size_bytes !== null) {
+        item.dataset.previewDocument = doc.id;
+        filename.classList.add("preview-file-link");
+        previewLink(filename, { id: doc.id, name: doc.name });
+        const currentPreview = node("span", t("Preview open"), "badge preview-selection-label");
+        currentPreview.hidden = true;
+        badges.append(currentPreview);
+      }
+      file.append(filename, badges);
       const metadata = node("div", null, "matter-file-metadata");
       if (doc.status === "ready") {
-        metadata.append(node("small", t(doc.pages === 1 ? "{count} page" : "{count} pages", { count: doc.pages })));
+        badges.append(node("small", t(doc.pages === 1 ? "{count} page" : "{count} pages", { count: doc.pages })));
       }
       const uploaded = node("small");
-      uploaded.append(t("Uploaded"), " ", caseDate(doc.created_at));
+      uploaded.append(node("span", t("Uploaded"), "matter-inline-label"), caseDate(doc.created_at));
       metadata.append(uploaded);
+      const fileSize = node("small", "—");
       if (doc.size_bytes !== null) {
         const unit = doc.size_bytes < 1000 ? "byte" : doc.size_bytes < 1000 ** 2 ? "kilobyte" : "megabyte";
         const scale = { byte: 1, kilobyte: 1000, megabyte: 1000 ** 2 };
         const size = new Intl.NumberFormat(locale, { style: "unit", unit, maximumFractionDigits: 1 });
-        metadata.append(node("small", size.format(doc.size_bytes / scale[unit])));
+        fileSize.textContent = size.format(doc.size_bytes / scale[unit]);
       }
-      metadata.append(node("small", t("By {name}", { name: doc.uploader || t("Unknown uploader") })));
-      file.append(metadata);
+      const uploader = node("small");
+      uploader.append(node("span", t("Uploaded by"), "matter-inline-label"), doc.uploader || t("Unknown uploader"));
+      metadata.append(fileSize, uploader);
       const fileActions = node("div", null, "matter-file-actions");
       if (doc.status === "ready") fileActions.append(askDocumentButton(doc));
       fileActions.append(dossierFileMenu(doc));
-      item.append(documentIcon, file, fileActions);
+      item.append(documentIcon, file, metadata, fileActions);
       list.append(item);
     }
     documents.append(list);
@@ -1412,6 +1526,7 @@ async function renderDossiers(focusSelection = false) {
   if (selected.can_manage) documents.append(dossierDropZone(selected));
   if (!selected.can_manage) {
     detail.append(documents);
+    updatePreviewSelection();
     reveal(heading, documents);
     return;
   }
@@ -1420,6 +1535,7 @@ async function renderDossiers(focusSelection = false) {
   tabs.setAttribute("role", "group");
   tabs.setAttribute("aria-label", t("Matter details"));
   detail.append(tabs, documents);
+  updatePreviewSelection();
 
   const roster = node("section", null, "dossier-roster");
   roster.id = "matter-members";

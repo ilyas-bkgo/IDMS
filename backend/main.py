@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path as PathParameter, Request, Response, UploadFile
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
@@ -20,7 +20,7 @@ import storage
 from admin import router as admin_router
 from auth import CurrentUser, require_user
 from auth import router as auth_router
-from documents import DocumentError, extract_passages
+from documents import DocumentError, extract_passages, render_preview_page
 from dossiers import dossier_upload_department, require_visible_dossier
 from dossiers import router as dossier_router
 from library_overview import overview
@@ -196,6 +196,22 @@ def open_pdf(document_id: UUID, user: SignedInUser, download: bool = False):
         path, media_type="application/pdf", filename=name,
         content_disposition_type="attachment" if download else "inline",
     )
+
+
+@app.get("/api/documents/{document_id}/preview/{page}")
+def preview_pdf(document_id: UUID, page: Annotated[int, PathParameter(ge=1)], user: SignedInUser):
+    identifier = document_id.hex
+    pages = storage.document_page_count(identifier, user)
+    path = storage.FILES / f"{identifier}.pdf"
+    if pages is None or page > pages or not path.is_file():
+        raise HTTPException(404, "PDF page not found.")
+    if storage.audit_read("pdf_open", user, identifier) is None:
+        raise HTTPException(404, "Document not found.")
+    try:
+        png = render_preview_page(path, page)
+    except DocumentError as error:
+        raise HTTPException(503, str(error)) from error
+    return Response(png, media_type="image/png", headers={"Cache-Control": "private, no-store"})
 
 
 def require_document_mutation(result):

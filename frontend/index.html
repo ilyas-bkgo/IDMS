@@ -138,7 +138,15 @@
             <ul id="dossier-list"></ul>
             <p id="matters-no-match" class="muted" hidden>No matching matters.</p>
           </section>
-          <section class="panel" id="dossier-detail" aria-labelledby="matter-title" hidden></section>
+          <div class="dossier-workspace">
+            <section class="panel" id="dossier-detail" aria-labelledby="matter-title" hidden></section>
+            <section class="panel" id="dossier-assistant" aria-labelledby="dossier-assistant-title" hidden>
+              <div class="assistant-drawer-header">
+                <h2 id="dossier-assistant-title">Dossier assistant</h2>
+                <button id="close-dossier-assistant" type="button" class="secondary" data-icon="close" aria-label="Close AI panel"></button>
+              </div>
+            </section>
+          </div>
         </div>
       </section>
       <dialog id="create-dossier-panel" class="panel" aria-labelledby="create-dossier-title">
@@ -378,6 +386,24 @@
           <h2 id="assistant-drawer-title">Ask AI</h2>
           <button id="close-assistant" type="button" class="secondary" data-icon="close" aria-label="Close AI panel"></button>
         </div>
+      </aside>
+      <aside class="panel" id="pdf-preview" aria-labelledby="pdf-preview-title" hidden>
+        <div class="preview-heading">
+          <h2 id="pdf-preview-title" tabindex="-1">Preview</h2>
+          <button id="close-preview" type="button" class="secondary" data-icon="close" aria-label="Close preview"></button>
+        </div>
+        <div class="preview-document">
+          <strong id="preview-name" dir="auto"></strong><span id="preview-citation" class="badge" hidden></span>
+        </div>
+        <blockquote id="preview-excerpt" dir="auto" hidden></blockquote>
+        <p id="preview-status" class="status" role="status"></p>
+        <img id="preview-image" alt="" hidden>
+        <div class="preview-controls">
+          <button id="preview-previous" class="secondary" type="button">Previous page</button>
+          <span id="preview-page" aria-live="polite"></span>
+          <button id="preview-next" class="secondary" type="button">Next page</button>
+        </div>
+        <a id="preview-original" target="_blank" rel="noopener">Open original PDF</a>
       </aside>
     </div>
   </main>

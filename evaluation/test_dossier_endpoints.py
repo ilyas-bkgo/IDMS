@@ -132,3 +132,17 @@ def test_case_workspace_metadata_scope_and_document_actions(library, monkeypatch
     assert answer.status_code == 200
     assert sent["evidence"][-1] == ["Dossier-only evidence"]
     assert [source["document_id"] for source in answer.json()["sources"]] == [doc_id]
+
+
+def test_inline_pdf_preview_checks_document_visibility_and_page(library):
+    docs, _, sign_in, _ = library
+    alice = sign_in("alice")
+    visible = f"/api/documents/{docs['sales']}/preview"
+    hidden = f"/api/documents/{docs['finance']}/preview"
+    result = alice.get(f"{visible}/1")
+    assert result.status_code == 200
+    assert result.headers["content-type"] == "image/png"
+    assert result.headers["cache-control"] == "private, no-store"
+    assert result.content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert alice.get(f"{visible}/2").status_code == 404
+    assert alice.get(f"{hidden}/1").status_code == 404

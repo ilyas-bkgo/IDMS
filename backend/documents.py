@@ -77,3 +77,18 @@ def extract_passages(path: Path) -> tuple[int, list[int], list[tuple[int, str]]]
     if not passages:
         raise DocumentError("No readable text was found in this PDF.")
     return page_count, ocr_pages, passages
+
+
+
+def render_preview_page(path: Path, page: int) -> bytes:
+    """Render a bounded, local PNG for the in-workspace PDF preview."""
+    try:
+        result = subprocess.run(
+            ["pdftoppm", "-f", str(page), "-l", str(page), "-scale-to", "1400", "-png", "-singlefile", str(path)],
+            capture_output=True, check=True, timeout=15,
+        )
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        raise DocumentError("Could not render this PDF page.") from error
+    if not result.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise DocumentError("Could not render this PDF page.")
+    return result.stdout

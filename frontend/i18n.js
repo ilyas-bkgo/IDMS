@@ -259,6 +259,18 @@ const french = {
   "No documents available": "Aucun document disponible",
   "Add the first PDF to start building this dossier.": "Ajoutez le premier PDF à ce dossier.",
   "Documents you can access will appear here.": "Les documents auxquels vous avez accès apparaîtront ici.",
+  "Dossier assistant": "Assistant du dossier",
+  "Preview": "Aperçu",
+  "Close preview": "Fermer l’aperçu",
+  "Preview open": "Aperçu ouvert",
+  "Open original PDF": "Ouvrir le PDF original",
+  "Page {page} of {pages}": "Page {page} sur {pages}",
+  "PDF preview, page {page}": "Aperçu du PDF, page {page}",
+  "Loading preview…": "Chargement de l’aperçu…",
+  "Preview unavailable. You can open the original PDF.": "Aperçu indisponible. Vous pouvez ouvrir le PDF original.",
+  "Document": "Document",
+  "Size": "Taille",
+  "Uploaded by": "Déposé par",
 };
 
 const arabic = {
@@ -527,6 +539,18 @@ const arabic = {
   "No documents available": "لا توجد مستندات متاحة",
   "Add the first PDF to start building this dossier.": "أضف أول ملف PDF إلى هذا الملف.",
   "Documents you can access will appear here.": "ستظهر هنا المستندات التي يمكنك الوصول إليها.",
+  "Dossier assistant": "مساعد الملف",
+  "Preview": "معاينة",
+  "Close preview": "إغلاق المعاينة",
+  "Preview open": "المعاينة مفتوحة",
+  "Open original PDF": "فتح ملف PDF الأصلي",
+  "Page {page} of {pages}": "الصفحة {page} من {pages}",
+  "PDF preview, page {page}": "معاينة PDF، الصفحة {page}",
+  "Loading preview…": "جارٍ تحميل المعاينة…",
+  "Preview unavailable. You can open the original PDF.": "المعاينة غير متاحة. يمكنك فتح ملف PDF الأصلي.",
+  "Document": "المستند",
+  "Size": "الحجم",
+  "Uploaded by": "رفع بواسطة",
 };
 const translations = { fr: french, en: {}, ar: arabic };
 let locale;

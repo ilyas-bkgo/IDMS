@@ -41,41 +41,42 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #ededea;
-  --canvas: #171817;
-  --surface: #212220;
-  --field: #191a18;
-  --accent: #8fc4bd;
-  --accent-hover: #a9d4ce;
-  --accent-wash: #2a3b37;
-  --strong-neutral: #e0dfd6;
-  --on-neutral: #242520;
-  --button-ink: #242520;
+  --ink: #f4f4f3;
+  --canvas: #0a0a0a;
+  --surface: #141414;
+  --field: #101010;
+  --accent: #eeeeed;
+  --accent-hover: #ffffff;
+  --accent-wash: #262626;
+  --strong-neutral: #eeeeed;
+  --on-neutral: #141414;
+  --button-ink: #141414;
   --button-hover-ink: var(--button-ink);
-  --muted: #b0b1a8;
-  --line: #3b3c36;
-  --input-line: #777970;
-  --subtle: #2c2d29;
-  --answer: #2b2c27;
+  --muted: #bdbdbc;
+  --line: #333333;
+  --input-line: #797979;
+  --subtle: #222222;
+  --answer: #1d1d1d;
   --focus: var(--accent);
-  --header: #1c1d1b;
-  --table-header: #2a2b28;
-  --table-text: #d4d4cc;
-  --art-base: #20211f;
-  --art-glow: #4b4b43;
-  --art-line: #c4c3b8;
-  --backdrop: #0d0e0db8;
+  --header: #101010;
+  --table-header: #222222;
+  --table-text: #dededd;
+  --art-base: #171717;
+  --art-glow: #393939;
+  --art-line: #bdbdbc;
+  --backdrop: #080808b8;
   --danger: #ffa9b3;
   --danger-line: #8e4f59;
   --restricted-bg: #482a37;
   --restricted-fg: #ffbed0;
-  --department-bg: #38372e;
-  --department-fg: #dbd6c2;
-  --company-bg: #23463a;
-  --company-fg: #ade8ce;
+  --department-bg: #282828;
+  --department-fg: #dededd;
+  --company-bg: #292929;
+  --company-fg: #e5e5e4;
   --indexing-bg: #45391f;
   --indexing-fg: #f2d295;
-  --shadow: 0 8px 24px #08090829;
+  --shadow: 0 8px 24px #08080845;
+  --brass: #b69a67;
 }
 
 * { box-sizing: border-box; }
@@ -777,4 +778,118 @@ button.dossier-item { grid-template-columns: auto minmax(0, 1fr); align-items: s
   .matter-file-actions { margin-inline-start: 44px; }
   .matter-file-actions button { margin-inline-start: 0; }
   .file-menu-actions { inset-inline: 0 auto; }
+}
+
+.dossier-workspace { display: grid; gap: 16px; min-inline-size: 0; }
+.ask-dossier { padding-inline: 12px; min-block-size: 36px; }
+#dossier-assistant { padding: clamp(14px, 2.5vw, 26px); }
+#dossier-assistant .assistant-drawer-header { border-block-end: 1px solid var(--line); padding-block-end: 10px; }
+.dossier-workspace .preview-selected {
+  background: var(--accent-wash);
+  border-inline-start: 2px solid var(--accent);
+  border-radius: 6px;
+  padding-inline: 8px;
+}
+.preview-selection-label { background: var(--surface); color: var(--ink); }
+#pdf-preview {
+  align-self: start;
+  min-inline-size: 0;
+  padding: 16px;
+}
+.preview-heading, .preview-document, .preview-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.preview-heading button, .preview-controls button { margin: 0; }
+.preview-document { margin-block: 10px; overflow-wrap: anywhere; }
+#preview-excerpt {
+  display: -webkit-box;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-inline-start: 2px solid var(--input-line);
+  color: var(--table-text);
+  background: var(--subtle);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+#preview-status:empty { display: none; }
+#preview-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(66dvh, 760px);
+  object-fit: contain;
+  background: #f9f6f0;
+  border-radius: 6px;
+  margin-inline: auto;
+}
+.preview-controls { flex-wrap: wrap; justify-content: center; margin-block: 12px; }
+.preview-controls span { white-space: nowrap; }
+#preview-original { display: block; text-align: center; }
+@media (min-width: 1250px) {
+  #app:has(#pdf-preview:not([hidden])) {
+    grid-template-columns: 180px minmax(0, 1fr) clamp(270px, 24vw, 410px);
+  }
+  #app:has(#pdf-preview:not([hidden])) .workspace-main { padding-inline: clamp(14px, 2vw, 28px); }
+  #app:has(#pdf-preview:not([hidden])) .dossiers-grid { grid-template-columns: minmax(175px, 205px) minmax(0, 1fr); }
+  #app:has(#pdf-preview:not([hidden])) #assistant-drawer { position: static; grid-column: 2; height: auto; }
+  #pdf-preview { grid-column: 3; grid-row: 1; position: sticky; top: 16px; margin: 16px 16px 16px 0; }
+}
+@media (max-width: 1249px) {
+  #pdf-preview {
+    position: fixed;
+    inset-block: 10px;
+    inset-inline-end: 10px;
+    z-index: 6;
+    width: min(calc(100vw - 20px), 440px);
+    overflow: auto;
+    box-shadow: var(--shadow);
+  }
+}
+[data-theme="dark"] .brand-mark { background: #252525; color: var(--brass); }
+[data-theme="dark"] :is(.sidebar nav button, .settings-nav),
+[data-theme="dark"] .matter-column-headings { color: var(--ink); }
+[data-theme="dark"] .sidebar .sidebar-label { color: var(--table-text); }
+[data-theme="dark"] :is(.dossier-item[aria-pressed="true"], .dossier-item[aria-pressed="true"] > .matter-icon) {
+  background: var(--accent-wash);
+  color: var(--ink);
+}
+[data-theme="dark"] .dossier-item[aria-pressed="true"] { border-color: var(--line); border-inline-start: 2px solid var(--brass); box-shadow: none; }
+[data-theme="dark"] .matter-header { background: var(--surface); }
+[data-theme="dark"] :is(#dossier-list-panel, #dossier-detail, #dossier-assistant, #pdf-preview) {
+  border: 1px solid #333333;
+  box-shadow: none;
+}
+[data-theme="dark"] .ask-dossier.secondary { background: #eeeeed; color: #141414; border-color: #eeeeed; }
+[data-theme="dark"] .ask-dossier.secondary:hover:not(:disabled) { background: #d9d9d8; }
+[data-theme="dark"] #preview-image { filter: sepia(.2) brightness(.925); }
+
+.matter-documents { container-type: inline-size; }
+.matter-column-headings { display: none; }
+.matter-inline-label::after { content: " "; white-space: pre; }
+.matter-file-metadata { flex-basis: 100%; }
+.matter-file { flex-wrap: wrap; }
+@container (min-width: 590px) {
+  :is(.matter-column-headings, .matter-file) {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 2.5fr) minmax(5.5rem, 1fr) minmax(3.2rem, .65fr) minmax(5.5rem, 1fr) minmax(0, 1.1fr);
+    align-items: center;
+    gap: 8px;
+    padding-inline: 8px;
+  }
+  .matter-column-headings {
+    padding-block: 8px;
+    margin-block-start: 8px;
+    color: var(--table-text);
+    font-weight: 700;
+    border-block-end: 1px solid var(--line);
+  }
+  .matter-column-headings > :first-child { grid-column: 1 / span 2; }
+  .matter-file-metadata { display: contents; }
+  .matter-file-metadata small { overflow-wrap: anywhere; }
+  .matter-inline-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .matter-file-actions { justify-content: end; }
 }
