@@ -1,4 +1,6 @@
 const french = {
+  "1 passage": "1 passage",
+  "OCR on 1 page": "OCR sur 1 page",
   "Skip to workspace": "Aller à l’espace de travail",
   "Disable {name}’s account? This will end their sessions.": "Désactiver le compte de {name} ? Ses sessions prendront fin.",
   "Citations": "Citations",
@@ -279,6 +281,8 @@ const french = {
 };
 
 const arabic = {
+  "1 passage": "مقطع واحد",
+  "OCR on 1 page": "التعرّف الضوئي على صفحة واحدة",
   "Skip to workspace": "انتقل إلى مساحة العمل",
   "Disable {name}’s account? This will end their sessions.": "هل تريد تعطيل حساب {name}؟ ستنتهي جلساته.",
   "Citations": "المراجع",

@@ -1,4 +1,5 @@
 const iconPaths = {
+  check: "m5 12 4 4L19 6",
   dock: "M3 5h18v14H3z M15 5v14",
   lock: "M6 10h12v10H6z M8 10V7a4 4 0 0 1 8 0v3",
   shield: "M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10z M9 12l2 2 4-4",
@@ -498,6 +499,7 @@ const indexingLabels = { processing: "Indexing…", ready: "Ready", failed: "Ind
 
 function indexingBadge(doc, context) {
   const badge = node("span", t(indexingLabels[doc.status]), `badge index-${doc.status}`);
+  if (doc.status === "ready") badge.prepend(icon("check"));
   if (doc.status !== "failed" || !doc.indexing_error) return badge;
 
   const help = node("span", null, "indexing-help");
@@ -534,19 +536,23 @@ function renderLibrary(docs, animate = true) {
   el("empty-library").hidden = docs.length !== 0;
   for (const doc of docs) {
     const item = node("tr");
+    item.setAttribute("role", "row");
     item.dataset.search = [doc.name, doc.department_name].filter(Boolean).join(" ");
     const name = node("th");
     name.scope = "row";
-    const detail = [t("{count} passages", { count: doc.passage_count }),
-      doc.ocr_pages.length ? t("OCR on {count} pages", { count: doc.ocr_pages.length }) : null].filter(Boolean).join(" · ");
+    const detail = [t(doc.passage_count === 1 ? "1 passage" : "{count} passages", { count: doc.passage_count }),
+      doc.ocr_pages.length ? t(doc.ocr_pages.length === 1 ? "OCR on 1 page" : "OCR on {count} pages",
+        { count: doc.ocr_pages.length }) : null].filter(Boolean).join(" · ");
     const file = node("div", null, "file-cell");
     const mark = node("span", null, "file-mark");
     mark.append(icon("brand"));
-    const metadata = node("div");
+    const metadata = node("div", null, "file-metadata");
     const badges = node("div", null, "document-badges");
     badges.append(indexingBadge(doc, "library"));
-    metadata.append(pdfLink(doc.id, doc.name), badges);
-    if (doc.status === "ready") metadata.append(node("small", detail));
+    if (doc.status === "ready") badges.append(node("small", detail));
+    const filename = pdfLink(doc.id, doc.name);
+    filename.dir = "auto";
+    metadata.append(filename, badges);
     file.append(mark, metadata);
     name.append(file);
     const confidentiality = node("td");
@@ -561,7 +567,9 @@ function renderLibrary(docs, animate = true) {
       actions.append(access);
     }
     if (doc.can_manage) actions.append(documentControls(doc));
-    item.append(name, node("td", doc.department_name ?? "—"), confidentiality, node("td", doc.status === "ready" ? String(doc.pages) : "—"), actions);
+    const pages = node("td", doc.status === "ready" ? String(doc.pages) : "—");
+    pages.dataset.label = t("Pages");
+    item.append(name, node("td", doc.department_name ?? "—"), confidentiality, pages, actions);
     el("documents").append(item);
   }
   filterLibrary();
@@ -685,8 +693,10 @@ function confirmAction(title, description) {
 }
 
 function documentControls(doc) {
-  const details = node("details");
-  details.append(node("summary", t("Manage document")));
+  const details = node("details", null, "document-controls");
+  const summary = node("summary");
+  summary.append(icon("settings"), node("span", t("Manage document")));
+  details.append(summary);
   const form = node("form");
   const label = node("label", t("Confidentiality"));
   const select = node("select");
