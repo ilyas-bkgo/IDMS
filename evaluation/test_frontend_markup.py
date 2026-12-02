@@ -79,3 +79,15 @@ def test_destructive_confirmation_is_a_labelled_dialog_with_cancel_focused():
         and any(parent.get("id") == "confirm-action-dialog" for _, parent in parents)
         for (tag, attrs), parents in markup.elements
     )
+
+
+def test_workspace_skip_link_and_pdf_dialog_have_accessible_targets():
+    markup = FrontendMarkup()
+    target, _ = markup.by_id("workspace-content")
+    assert target["tabindex"] == "-1"
+    assert any(tag == "a" and attrs.get("href") == "#workspace-content"
+               for (tag, attrs), _ in markup.elements)
+    preview, _ = markup.by_id("pdf-preview")
+    dialog, _ = markup.by_id("preview-dialog")
+    assert preview["aria-labelledby"] == dialog["aria-labelledby"] == "pdf-preview-title"
+    assert any(tag == "dialog" and attrs == dialog for (tag, attrs), _ in markup.elements)

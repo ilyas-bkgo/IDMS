@@ -1,4 +1,5 @@
 const french = {
+  "Skip to workspace": "Aller à l’espace de travail",
   "Disable {name}’s account? This will end their sessions.": "Désactiver le compte de {name} ? Ses sessions prendront fin.",
   "Citations": "Citations",
   "Not found in your documents": "Introuvable dans vos documents",
@@ -274,6 +275,7 @@ const french = {
 };
 
 const arabic = {
+  "Skip to workspace": "انتقل إلى مساحة العمل",
   "Disable {name}’s account? This will end their sessions.": "هل تريد تعطيل حساب {name}؟ ستنتهي جلساته.",
   "Citations": "المراجع",
   "Not found in your documents": "لم يُعثر عليه في مستنداتك",

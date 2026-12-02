@@ -109,6 +109,28 @@ function pdfLink(id, label, page) {
 }
 
 let preview = null;
+const previewIsNarrow = matchMedia("(width < 1250px)");
+const previewPanel = el("pdf-preview");
+const previewDialog = el("preview-dialog");
+
+function placePreview() {
+  if (previewIsNarrow.matches) {
+    previewDialog.append(previewPanel);
+    if (!previewDialog.open) previewDialog.showModal();
+  } else {
+    if (previewDialog.open) previewDialog.close();
+    previewDialog.before(previewPanel);
+  }
+  el("pdf-preview-title").focus();
+}
+
+previewIsNarrow.addEventListener("change", () => {
+  if (preview) placePreview();
+});
+previewDialog.addEventListener("cancel", event => {
+  event.preventDefault();
+  closePreview(true);
+});
 
 function updatePreviewSelection() {
   for (const row of el("dossier-detail").querySelectorAll("[data-preview-document]")) {
@@ -125,15 +147,15 @@ function updatePreviewSelection() {
 function closePreview(returnFocus = false) {
   const trigger = preview?.trigger;
   preview = null;
-  const panel = el("pdf-preview");
-  panel.hidden = true;
+  if (previewDialog.open) previewDialog.close();
+  previewPanel.hidden = true;
   el("preview-image").removeAttribute("src");
   el("preview-image").hidden = true;
   el("preview-name").textContent = "";
   el("preview-excerpt").textContent = "";
   el("preview-original").removeAttribute("href");
   updatePreviewSelection();
-  if (returnFocus && trigger?.isConnected) trigger.focus();
+  if (returnFocus) (trigger?.isConnected ? trigger : el("workspace-content")).focus();
 }
 
 function renderPreview() {
@@ -161,10 +183,10 @@ function previewLink(link, { id, name, page = 1, excerpt = "", citation = null }
     event.preventDefault();
     preview = { id, name, page, pages: libraryDocuments.find(doc => doc.id === id)?.pages,
       citedPage: page, excerpt, citation, trigger: link };
-    el("pdf-preview").hidden = false;
+    previewPanel.hidden = false;
     updatePreviewSelection();
     renderPreview();
-    el("pdf-preview-title").focus();
+    placePreview();
   });
   return link;
 }
@@ -179,12 +201,13 @@ el("preview-image").addEventListener("error", () => {
 });
 el("close-preview").addEventListener("click", () => closePreview(true));
 el("pdf-preview").addEventListener("keydown", event => {
-  if (event.key === "Escape") closePreview(true);
+  if (event.key === "Escape" && !previewDialog.open) closePreview(true);
 });
 for (const [id, step] of [["preview-previous", -1], ["preview-next", 1]]) {
   el(id).addEventListener("click", () => {
     preview.page += step;
     renderPreview();
+    if (el(id).disabled) el(step > 0 ? "preview-previous" : "preview-next").focus();
   });
 }
 

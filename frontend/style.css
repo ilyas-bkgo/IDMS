@@ -713,6 +713,9 @@ button.dossier-item { grid-template-columns: auto minmax(0, 1fr); align-items: s
 .matter-breadcrumb {
   flex-basis: 100%;
   display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
   gap: 8px;
   align-items: center;
   color: var(--table-text);
@@ -836,18 +839,19 @@ button.dossier-item { grid-template-columns: auto minmax(0, 1fr); align-items: s
   #app:has(#pdf-preview:not([hidden])) .workspace-main { padding-inline: clamp(14px, 2vw, 28px); }
   #app:has(#pdf-preview:not([hidden])) .dossiers-grid { grid-template-columns: minmax(175px, 205px) minmax(0, 1fr); }
   #app:has(#pdf-preview:not([hidden])) #assistant-drawer { position: static; grid-column: 2; height: auto; }
-  #pdf-preview { grid-column: 3; grid-row: 1; position: sticky; top: 16px; margin: 16px 16px 16px 0; }
+  #pdf-preview { grid-column: 3; grid-row: 1; position: sticky; inset-block-start: 16px; margin-block: 16px; margin-inline-end: 16px; }
 }
-@media (max-width: 1249px) {
-  #pdf-preview {
-    position: fixed;
-    inset-block: 10px;
-    inset-inline-end: 10px;
-    z-index: 6;
-    width: min(calc(100vw - 20px), 440px);
-    overflow: auto;
-    box-shadow: var(--shadow);
-  }
+#preview-dialog {
+  width: min(calc(100% - 24px), 460px);
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#preview-dialog #pdf-preview {
+  margin: 0;
+  border: 0;
+  box-shadow: none;
 }
 [data-theme="dark"] .brand-mark { background: #252525; color: var(--brass); }
 [data-theme="dark"] :is(.sidebar nav button, .settings-nav),
@@ -893,3 +897,18 @@ button.dossier-item { grid-template-columns: auto minmax(0, 1fr); align-items: s
   .matter-inline-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .matter-file-actions { justify-content: end; }
 }
+
+
+.skip-link {
+  position: fixed;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  z-index: 7;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  transform: translateY(calc(-100% - 20px));
+}
+.skip-link:focus { transform: none; }
+#workspace-content { scroll-margin-block-start: 12px; }
