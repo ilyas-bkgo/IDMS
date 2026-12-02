@@ -1,4 +1,23 @@
-# PFE evaluation baseline
+# PFE demo and release checks
+
+After the [local setup](../README.md), generate a fictional two-page contract:
+
+```bash
+backend/.venv/bin/python evaluation/make_demo_pdf.py /tmp/IDMS-demo-contract.pdf
+```
+
+1. Sign in as an admin and create a demo department if needed. Create a dossier such as **QA-ATLAS** and upload the demo PDF to it. Wait until the document is **Ready**.
+2. From the document’s assistant, ask **Quel est le délai de préavis obligatoire pour résilier le contrat ?** and **ما مدة الإشعار المسبق اللازمة لإنهاء العقد؟**. Expect **37 calendar days** in the question’s language, with page 2 cited. Open the citation and compare it with Article 6.
+3. Ask **Quel montant de pénalité est prévu en cas de retard de paiement ?**. The PDF contains no penalty amount, so expect no answer and no citations.
+4. Sign in separately as a demo employee who hasn’t been assigned to the dossier. It should be absent from the list, and the PDF URL copied from the admin session should return 404. Assign the employee to the dossier, reload, and verify that the PDF opens.
+5. Run the regression suite before recording the demo. This suite uses isolated PostgreSQL databases and mocked Ollama responses for integration tests.
+
+```bash
+backend/.venv/bin/python -m pip install -r evaluation/requirements-test.txt
+backend/.venv/bin/python -m pytest -q
+```
+
+## Worksheet evaluation baseline
 
 Run the evaluation with your two original PDFs and, optionally, a one-page scan of the first Merise page. With the local PostgreSQL service running and `IDMS_DB_PASSWORD` set, the runner creates and migrates a uniquely named test database and uses a temporary PDF directory. It creates a temporary admin, signs in through `POST /api/login`, and uses that session cookie for uploads, search, and Q&A. The HTTP client runs the app in-process, so Uvicorn can stay stopped. The runner drops the test database on completion or error and leaves your regular library intact.
 

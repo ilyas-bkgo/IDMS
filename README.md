@@ -20,7 +20,7 @@ The interface opens in French by default. Open **Paramètres** in the sidebar to
 
 ### Ask AI workspace
 
-Open **Interroger l’IA** for a centered question box, or **Ouvrir le panneau IA** to keep the current workspace open. In the panel, answers and sources scroll above the question box. A document’s **Interroger l’IA** button opens the panel with that PDF selected. Both views share the same draft and results during the session.
+Open the **Library assistant** for questions across visible documents. Use **Ask this dossier** or **Ask this document** to narrow the scope. Select a citation to open its page alongside the workspace on desktop or in a preview dialog on smaller screens.
 
 ### Dossier workspace
 
@@ -60,15 +60,16 @@ For a fresh database, create the first admin before signing in. Run this once an
 backend/.venv/bin/python backend/manage.py create-admin --email admin@example.com --name "Library Admin"
 ```
 
-Start Ollama and FastAPI:
+If Ollama isn’t already running locally, start it in a separate terminal with `ollama serve`. Download the default models once, then start FastAPI from the project root:
 
 ```bash
-systemctl --user start ollama-local-rag
+ollama pull embeddinggemma:latest
+ollama pull qwen3:4b-instruct
 ollama list
-backend/.venv/bin/python -m uvicorn --app-dir backend main:app --host 127.0.0.1 --port 8000 --no-proxy-headers --reload --reload-dir backend
+backend/.venv/bin/python -m uvicorn --app-dir backend main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
-Open the [document library](http://127.0.0.1:8000) and sign in. The [interactive API docs](http://127.0.0.1:8000/docs) are also available. The `ollama-local-rag` service name is specific to this machine. On another machine, start Ollama and install `embeddinggemma:latest` and `qwen3:4b-instruct`.
+Open the [document library](http://127.0.0.1:8000) and sign in. The [interactive API docs](http://127.0.0.1:8000/docs) are also available. Install Poppler locally to enable inline PDF previews. On Fedora the package is `poppler-utils`, also included in the Docker app image. Run the [fictional demo and acceptance checks](evaluation/README.md#pfe-demo-and-release-checks) after setup.
 
 The API docs serve Swagger assets locally. Links to `/redoc` open the same local documentation at `/docs`.
 
@@ -123,6 +124,23 @@ docker compose exec -T db pg_dump -U idms -d idms -Fc > "$backup_dir/library.dum
 ```
 
 Keep the dump and PDF archive together and restrict access to both. The dump contains searchable passages, vectors, account records, password and session hashes, and audit history. The archive contains the originals needed to open citations. `pg_restore --list` checks that the dump's archive catalog can be read. [PostgreSQL 17 backup and restore tools](https://www.postgresql.org/docs/17/app-pgdump.html)
+
+### Rehearse a restore
+
+Restore into a fresh database and file directory while PostgreSQL stays up. These commands use the backup directory created above and a new database name. Stop if database creation fails.
+
+```bash
+restore_dir=$(mktemp -d /tmp/idms-restore.XXXXXX)
+restore_db="idms_restore_$(date +%s)"
+docker compose exec -T db createdb -U idms "$restore_db" &&
+  docker compose exec -T db pg_restore -U idms --exit-on-error -d "$restore_db" < "$backup_dir/library.dump" &&
+  tar -xzf "$backup_dir/pdfs.tar.gz" -C "$restore_dir" &&
+  IDMS_DB_NAME="$restore_db" backend/.venv/bin/python -m alembic -c backend/alembic.ini upgrade head &&
+  IDMS_DB_NAME="$restore_db" IDMS_DATA_DIR="$restore_dir" \
+    backend/.venv/bin/python -m uvicorn --app-dir backend main:app --host 127.0.0.1 --port 8001 --no-proxy-headers
+```
+
+Sign in on port 8001 and confirm that a document opens, search retrieves a passage, and an answer links to the original page. The rehearsal restores account and session records from the dump, so use a fresh browser context and keep the restored instance on loopback. Use a fictional library when preparing a demo.
 
 ## Access control
 
