@@ -137,7 +137,7 @@ previewDialog.addEventListener("cancel", event => {
 });
 
 function updatePreviewSelection() {
-  for (const row of el("dossier-detail").querySelectorAll("[data-preview-document]")) {
+  for (const row of el("workspace-content").querySelectorAll("[data-preview-document]")) {
     const selected = row.dataset.previewDocument === preview?.id;
     row.classList.toggle("preview-selected", selected);
     const label = row.querySelector(".preview-selection-label");
@@ -226,6 +226,7 @@ function clearSession(message = "") {
   selectedDossier = null;
   el("dossiers-view").classList.remove("show-matter-detail");
   el("library-search").value = "";
+  el("library-status-filter").querySelector('input[value=""]').checked = true;
   selectedMatterTab = "documents";
   uploadDossier = null;
   libraryDocuments = [];
@@ -538,6 +539,7 @@ function renderLibrary(docs, animate = true) {
     const item = node("tr");
     item.setAttribute("role", "row");
     item.dataset.search = [doc.name, doc.department_name].filter(Boolean).join(" ");
+    item.dataset.status = doc.status;
     const name = node("th");
     name.scope = "row";
     const detail = [t(doc.passage_count === 1 ? "1 passage" : "{count} passages", { count: doc.passage_count }),
@@ -551,6 +553,7 @@ function renderLibrary(docs, animate = true) {
     badges.append(indexingBadge(doc, "library"));
     if (doc.status === "ready") badges.append(node("small", detail));
     const filename = pdfLink(doc.id, doc.name);
+    if (doc.status === "ready" && doc.size_bytes !== null) enableFilePreview(item, filename, badges, doc);
     filename.dir = "auto";
     metadata.append(filename, badges);
     file.append(mark, metadata);
@@ -572,33 +575,63 @@ function renderLibrary(docs, animate = true) {
     item.append(name, node("td", doc.department_name ?? "—"), confidentiality, pages, actions);
     el("documents").append(item);
   }
+  renderLibraryStatusCounts(docs);
   filterLibrary();
+  updatePreviewSelection();
   setQueryButtons();
   if (animate) reveal(...el("documents").children, el("empty-library"));
 }
 
+function renderLibraryStatusCounts(docs) {
+  const counts = { "": docs.length, ready: 0, processing: 0, failed: 0 };
+  for (const doc of docs) counts[doc.status]++;
+  const format = new Intl.NumberFormat(locale);
+  for (const counter of el("library-status-filter").querySelectorAll("[data-status-count]")) {
+    counter.textContent = format.format(counts[counter.dataset.statusCount]);
+  }
+}
+
 function filterLibrary() {
   const query = el("library-search").value.trim().toLocaleLowerCase(locale);
+  const status = el("library-status-filter").querySelector("input:checked").value;
   const rows = [...el("documents").rows];
   let count = 0;
   for (const row of rows) {
-    row.hidden = !row.dataset.search.toLocaleLowerCase(locale).includes(query);
+    row.hidden = (Boolean(status) && row.dataset.status !== status)
+      || !row.dataset.search.toLocaleLowerCase(locale).includes(query);
     if (!row.hidden) count++;
   }
-  el("document-count").textContent = count;
+  el("document-count").textContent = new Intl.NumberFormat(locale).format(count);
   el("library-no-match").hidden = count > 0 || rows.length === 0;
+  el("reset-library-filters").hidden = !query && !status;
 }
 
 el("library-search").addEventListener("input", filterLibrary);
+el("library-status-filter").addEventListener("change", filterLibrary);
+el("reset-library-filters").addEventListener("click", () => {
+  el("library-search").value = "";
+  el("library-status-filter").querySelector('input[value=""]').checked = true;
+  filterLibrary();
+  el("library-search").focus();
+});
 
 function renderScopes() {
   const scope = el("scope");
   const selected = scope.value;
-  scope.replaceChildren(
-    new Option(t("All visible documents"), ""),
-    ...dossiers.map(dossier => new Option(t("Dossier: {title}", { title: dossier.reference }), `dossier:${dossier.id}`)),
-    ...libraryDocuments.filter(doc => doc.status === "ready").map(doc => new Option(doc.name, doc.id)),
-  );
+  scope.replaceChildren(new Option(t("All visible documents"), ""));
+  const groups = [
+    ["Dossiers", dossiers.map(dossier => new Option(
+      t("Dossier: {title}", { title: dossier.reference }), `dossier:${dossier.id}`,
+    ))],
+    ["Documents", libraryDocuments.filter(doc => doc.status === "ready").map(doc => new Option(doc.name, doc.id))],
+  ];
+  for (const [label, options] of groups) {
+    if (!options.length) continue;
+    const group = node("optgroup");
+    group.label = t(label);
+    group.append(...options);
+    scope.append(group);
+  }
   if (Array.from(scope.options).some(option => option.value === selected)) scope.value = selected;
 }
 
@@ -1196,9 +1229,11 @@ function appendSource(source, index, mode) {
   if (mode === "ask" && !el("answer").hidden) {
     const item = node("li");
     const citation = previewLink(
-      pdfLink(source.document_id, String(index + 1), source.page), { ...target, citation: index + 1 },
+      pdfLink(source.document_id, "", source.page), { ...target, citation: index + 1 },
     );
     citation.classList.add("badge", "citation");
+    citation.append(node("span", String(index + 1), "citation-number"),
+      node("span", t("Page {page}", { page: source.page })));
     citation.setAttribute("aria-label", t("Open {name}, page {page}", { name: source.name, page: source.page }));
     item.append(citation);
     el("answer-citations").append(item);
@@ -1294,7 +1329,7 @@ el("language").addEventListener("change", event => {
   if (user) {
     renderAccount();
     renderAccountSessions();
-    renderScopes();
+    renderLibrary(libraryDocuments, false);
     if (!el("dossiers-view").hidden) renderDossiers().catch(error => report(error, "dossier-status"));
     if (user.role === "admin" && el("activity-panel").open) {
       renderActivityOptions();
@@ -1456,6 +1491,15 @@ function dossierFileMenu(doc) {
   return menu;
 }
 
+function enableFilePreview(row, link, badges, doc) {
+  row.dataset.previewDocument = doc.id;
+  link.classList.add("preview-file-link");
+  previewLink(link, { id: doc.id, name: doc.name });
+  const label = node("span", t("Preview open"), "badge preview-selection-label");
+  label.hidden = true;
+  badges.append(label);
+}
+
 function dossierDropZone(dossier) {
   const zone = node("button", null, "dossier-drop-zone");
   zone.type = "button";
@@ -1498,6 +1542,7 @@ async function renderDossiers(focusSelection = false) {
   const title = node("div", null, "matter-title");
   const caseTitle = node("h2", selected.title);
   caseTitle.id = "matter-title";
+  caseTitle.dir = "auto";
   caseTitle.tabIndex = -1;
   const meta = node("div", null, "matter-metadata");
   meta.append(node("span", selected.department_name), caseStatus(selected.status));
@@ -1513,6 +1558,7 @@ async function renderDossiers(focusSelection = false) {
   });
   const current = node("span", selected.reference);
   current.setAttribute("aria-current", "page");
+  current.dir = "auto";
   const separator = node("span", "›", "breadcrumb-separator");
   separator.setAttribute("aria-hidden", "true");
   breadcrumb.append(index, separator, current);
@@ -1565,12 +1611,7 @@ async function renderDossiers(focusSelection = false) {
       badges.append(indexingBadge(doc, "dossier"), confidentialityBadge(doc));
       const filename = pdfLink(doc.id, doc.name);
       if (doc.status === "ready" && doc.size_bytes !== null) {
-        item.dataset.previewDocument = doc.id;
-        filename.classList.add("preview-file-link");
-        previewLink(filename, { id: doc.id, name: doc.name });
-        const currentPreview = node("span", t("Preview open"), "badge preview-selection-label");
-        currentPreview.hidden = true;
-        badges.append(currentPreview);
+        enableFilePreview(item, filename, badges, doc);
       }
       file.append(filename, badges);
       const metadata = node("div", null, "matter-file-metadata");

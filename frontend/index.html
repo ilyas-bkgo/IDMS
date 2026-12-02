@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#f6f5f2">
   <title>IDMS · Document Library</title>
   <link rel="preload" href="/static/fonts/cantarell.otf" as="font" type="font/otf" crossorigin>
-  <link rel="stylesheet" href="/static/style.css?v=39">
-  <script src="/static/i18n.js?v=39" defer></script>
-  <script src="/static/app.js?v=39" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=40">
+  <script src="/static/i18n.js?v=40" defer></script>
+  <script src="/static/app.js?v=40" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -92,11 +92,21 @@
         <p id="document-status" class="status" role="status"></p>
         <div class="panel document-panel" id="library-panel">
           <div class="table-heading library-toolbar">
-            <div class="library-title"><h2>Documents</h2><span id="document-count" class="badge"></span></div>
+            <div class="library-title"><h2>Documents</h2><span id="document-count" class="badge" aria-live="polite"></span></div>
             <label class="matter-search library-search" data-icon="search">
               <span class="visually-hidden">Find a document</span>
               <input id="library-search" type="search" name="library-search" autocomplete="off" placeholder="Find a document…">
             </label>
+          </div>
+          <div class="library-filter-bar">
+            <fieldset id="library-status-filter">
+              <legend class="visually-hidden">Filter by indexing status</legend>
+              <label><input type="radio" name="library-status" value="" checked><span>All documents <b aria-hidden="true" data-status-count=""></b></span></label>
+              <label><input type="radio" name="library-status" value="ready"><span>Ready <b aria-hidden="true" data-status-count="ready"></b></span></label>
+              <label><input type="radio" name="library-status" value="processing"><span>Indexing <b aria-hidden="true" data-status-count="processing"></b></span></label>
+              <label><input type="radio" name="library-status" value="failed"><span>Failed <b aria-hidden="true" data-status-count="failed"></b></span></label>
+            </fieldset>
+            <button id="reset-library-filters" class="secondary" type="button" hidden>Clear filters</button>
           </div>
           <div class="table-scroll" tabindex="0" role="region" aria-label="Document table">
             <table role="table">

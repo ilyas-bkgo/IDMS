@@ -100,3 +100,16 @@ def test_library_filter_and_assistant_start_are_present():
     assert any(tag == "label" for tag, _ in parents)
     assert markup.by_id("library-no-match")[0]["role"] == "status"
     assert any(parent.get("id") == "assistant-output" for _, parent in markup.by_id("assistant-start")[1])
+
+
+def test_library_status_filter_has_labelled_native_choices_and_reset():
+    markup = FrontendMarkup()
+    choices = [
+        attrs for (tag, attrs), parents in markup.elements
+        if tag == "input" and attrs.get("name") == "library-status"
+        and any(parent_tag == "label" for parent_tag, _ in parents)
+    ]
+    assert {choice["value"] for choice in choices} == {"", "ready", "processing", "failed"}
+    assert all(choice["type"] == "radio" for choice in choices)
+    assert [choice["value"] for choice in choices if "checked" in choice] == [""]
+    assert markup.by_id("reset-library-filters")[0]["type"] == "button"

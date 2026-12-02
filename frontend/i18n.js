@@ -1,4 +1,9 @@
 const french = {
+  "Filter by indexing status": "Filtrer par état d’indexation",
+  "All documents": "Tous les documents",
+  "Indexing": "En cours",
+  "Failed": "En échec",
+  "Clear filters": "Effacer les filtres",
   "1 passage": "1 passage",
   "OCR on 1 page": "OCR sur 1 page",
   "Skip to workspace": "Aller à l’espace de travail",
@@ -281,6 +286,11 @@ const french = {
 };
 
 const arabic = {
+  "Filter by indexing status": "التصفية حسب حالة الفهرسة",
+  "All documents": "كل المستندات",
+  "Indexing": "قيد الفهرسة",
+  "Failed": "فشلت الفهرسة",
+  "Clear filters": "مسح عوامل التصفية",
   "1 passage": "مقطع واحد",
   "OCR on 1 page": "التعرّف الضوئي على صفحة واحدة",
   "Skip to workspace": "انتقل إلى مساحة العمل",

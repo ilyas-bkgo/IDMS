@@ -1132,3 +1132,67 @@ button, .file-menu summary { touch-action: manipulation; }
     min-inline-size: 0;
   }
 }
+
+/* Indexing filters and source-review controls. */
+.library-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 0 clamp(12px, 1.35vw, 22px) 14px;
+}
+#library-status-filter {
+  min-inline-size: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#library-status-filter label { position: relative; margin: 0; cursor: pointer; }
+#library-status-filter input { position: absolute; opacity: 0; inline-size: 1px; block-size: 1px; }
+#library-status-filter label > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-block-size: 2.5rem;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  color: var(--muted);
+  font-size: .875rem;
+}
+#library-status-filter label:hover > span { background: var(--subtle); color: var(--ink); }
+#library-status-filter input:checked + span {
+  border-color: var(--line);
+  background: var(--accent-wash);
+  color: var(--ink);
+}
+[data-theme="dark"] #library-status-filter input:checked + span { border-color: var(--brass); }
+#library-status-filter input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+#library-status-filter b {
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+#reset-library-filters { margin: 0; font-size: .875rem; }
+#library-panel tbody .preview-selected,
+#library-panel tbody .preview-selected:hover { background: var(--accent-wash); }
+#library-panel tbody .preview-selected th { border-inline-start: 2px solid var(--focus); }
+#answer-citations { gap: 8px; }
+#answer-citations .citation { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px 4px 5px; }
+.citation-number {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.5em;
+  min-block-size: 1.5em;
+  color: var(--ink);
+  background: var(--surface);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+  #library-status-filter label > span, #reset-library-filters { min-block-size: 44px; }
+}
