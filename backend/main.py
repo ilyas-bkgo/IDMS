@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi_offline import FastAPIOffline
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, model_validator
 from pypdf.errors import PyPdfError
 
 import ollama_client
@@ -21,7 +21,7 @@ from admin import router as admin_router
 from auth import CurrentUser, require_user
 from auth import router as auth_router
 from documents import DocumentError, extract_passages
-from dossiers import dossier_upload_department
+from dossiers import dossier_upload_department, require_visible_dossier
 from dossiers import router as dossier_router
 from library_overview import overview
 from permissions import Confidentiality
@@ -81,6 +81,13 @@ def redirect_redoc():
 class Query(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     document_id: UUID | None = None
+    dossier_id: int | None = None
+
+    @model_validator(mode="after")
+    def single_scope(self):
+        if self.document_id is not None and self.dossier_id is not None:
+            raise ValueError("Choose a document or a dossier.")
+        return self
 
 
 class ConfidentialityUpdate(BaseModel):
@@ -178,13 +185,16 @@ def upload(
 
 
 @app.get("/api/documents/{document_id}/pdf")
-def open_pdf(document_id: UUID, user: SignedInUser):
+def open_pdf(document_id: UUID, user: SignedInUser, download: bool = False):
     name = storage.audit_read("pdf_open", user, document_id.hex)
     if name is None:
         raise HTTPException(404, "Document not found.")
+    path = storage.FILES / f"{document_id.hex}.pdf"
+    if not path.is_file():
+        raise HTTPException(404, "PDF file not found.")
     return FileResponse(
-        storage.FILES / f"{document_id.hex}.pdf", media_type="application/pdf",
-        filename=name, content_disposition_type="inline",
+        path, media_type="application/pdf", filename=name,
+        content_disposition_type="attachment" if download else "inline",
     )
 
 
@@ -193,6 +203,10 @@ def require_document_mutation(result):
         raise HTTPException(404, "Document not found.")
     if result == "forbidden":
         raise HTTPException(403, "You cannot manage this document.")
+    if result == "processing":
+        raise HTTPException(409, "This PDF is already being indexed.")
+    if result == "file_missing":
+        raise HTTPException(404, "PDF file not found.")
     if result == "department_required":
         raise HTTPException(422, "Department confidentiality requires a department.")
 
@@ -202,6 +216,14 @@ def delete_document(document_id: UUID, user: SignedInUser):
     require_document_mutation(storage.manage_document(document_id.hex, user))
     (storage.FILES / f"{document_id.hex}.pdf").unlink(missing_ok=True)
     return Response(status_code=204)
+
+
+@app.post("/api/documents/{document_id}/reprocess", status_code=202)
+def reprocess_document(document_id: UUID, user: SignedInUser, background_tasks: BackgroundTasks):
+    identifier = document_id.hex
+    require_document_mutation(storage.manage_document(identifier, user, reprocess=True))
+    background_tasks.add_task(index_document, identifier, storage.FILES / f"{identifier}.pdf")
+    return {"id": identifier, "status": "processing"}
 
 
 @app.patch("/api/documents/{document_id}/confidentiality", status_code=204)
@@ -214,10 +236,10 @@ def update_confidentiality(document_id: UUID, update: ConfidentialityUpdate, use
 
 def retrieve(query: Query, user: CurrentUser):
     document_id = query.document_id.hex if query.document_id else None
-    if not storage.list_documents(user, ready_only=True):
+    if not storage.list_documents(user, document_id=document_id, ready_only=True, dossier_id=query.dossier_id):
         return []
     vector = ollama_client.embed([query.question])[0]
-    return storage.rank_passages(vector, user, document_id, question=query.question)
+    return storage.rank_passages(vector, user, document_id, question=query.question, dossier_id=query.dossier_id)
 
 
 def model_evidence(sources):
@@ -235,7 +257,11 @@ def model_evidence(sources):
 
 def audit_query(action: str, query: Query, user: CurrentUser):
     document_id = query.document_id.hex if query.document_id else None
-    name = storage.audit_read(action, user, document_id, detail=query.question, ready_only=True)
+    if query.dossier_id is not None:
+        require_visible_dossier(query.dossier_id, user)
+    name = storage.audit_read(
+        action, user, document_id, detail=query.question, ready_only=True, dossier_id=query.dossier_id,
+    )
     if document_id is not None and name is None:
         raise HTTPException(404, "Document not found.")
     return name
@@ -250,7 +276,7 @@ def search(query: Query, user: SignedInUser):
 @app.post("/api/ask")
 def ask(query: Query, user: SignedInUser):
     name = audit_query("ask", query, user)
-    if not query.document_id:
+    if query.document_id is None and query.dossier_id is None:
         result = overview(query.question, None, user)
         if result is not None:
             return result

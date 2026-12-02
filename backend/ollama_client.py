@@ -1,6 +1,7 @@
 """The two model calls used by the application."""
 
 import json
+import math
 import os
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -15,14 +16,17 @@ class ModelError(Exception):
 
 def request(endpoint: str, payload: dict) -> dict:
     base_url = os.getenv("IDMS_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-    call = Request(
-        f"{base_url}/api/{endpoint}",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-    )
     try:
+        call = Request(
+            f"{base_url}/api/{endpoint}",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
         with urlopen(call, timeout=180) as response:
-            return json.load(response)
+            result = json.load(response)
+        if not isinstance(result, dict):
+            raise ValueError("Expected a JSON object")
+        return result
     except (URLError, TimeoutError, ValueError) as error:
         raise ModelError(f"Ollama {endpoint} failed ({error}). Check the service and model names.") from error
 
@@ -34,10 +38,20 @@ def embed(texts: list[str]) -> list[list[float]]:
     for offset in range(0, len(texts), 16):
         batch = texts[offset : offset + 16]
         result = request("embed", {"model": EMBED_MODEL, "input": batch, "truncate": False})
-        embeddings = result.get("embeddings", [])
-        if len(embeddings) != len(batch):
+        embeddings = result.get("embeddings")
+        if not isinstance(embeddings, list) or len(embeddings) != len(batch):
             raise ModelError("Ollama returned an unexpected number of embeddings.")
-        vectors.extend(embeddings)
+        try:
+            for vector in embeddings:
+                if (
+                    not isinstance(vector, list) or not vector
+                    or (vectors and len(vector) != len(vectors[0]))
+                    or not all(type(value) in (int, float) and math.isfinite(value) for value in vector)
+                ):
+                    raise ValueError("Invalid embedding vector")
+                vectors.append(vector)
+        except (ValueError, OverflowError) as error:
+            raise ModelError("Ollama returned an invalid embedding vector.") from error
     return vectors
 
 

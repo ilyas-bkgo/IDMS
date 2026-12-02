@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 import audit
 from db_config import database_url
-from models import EMBEDDING_DIMENSIONS, Department, Document, Passage
+from models import EMBEDDING_DIMENSIONS, Department, Document, Passage, User
 from ollama_client import EMBED_MODEL, ModelError
 from permissions import can_manage_department, visible_documents
 
@@ -58,6 +58,8 @@ def finish_indexing(document_id, page_count, ocr_pages, passages, vectors):
         # A deleted document must not be recreated by a task already in flight.
         if document is None or document.status != "processing":
             return
+        if any(len(vector) != EMBEDDING_DIMENSIONS for vector in vectors):
+            raise ModelError("The embedding model returned incompatible vector dimensions.")
         rows = [
             {"document_id": document_id, "page": page, "text": text, "vector": vector}
             for (page, text), vector in zip(passages, vectors, strict=True)
@@ -77,13 +79,14 @@ def fail_indexing(document_id, error):
             document.indexing_error = error
 
 
-def list_documents(user, *, document_id=None, ready_only=False):
+def list_documents(user, *, document_id=None, ready_only=False, dossier_id=None):
     passage_count = (
         select(func.count(Passage.id)).where(Passage.document_id == Document.id).scalar_subquery()
     )
     statement = select(
         Document.id, Document.name, Document.pages, Document.ocr_pages, Document.status, Document.indexing_error,
-        Document.department_id, Document.confidentiality, Document.dossier_id,
+        Document.department_id, Document.confidentiality, Document.dossier_id, Document.created_at,
+        select(User.name).where(User.id == Document.uploaded_by).scalar_subquery().label("uploader"),
         select(Department.name).where(Department.id == Document.department_id)
         .scalar_subquery().label("department_name"),
         can_manage_department(user, Document.department_id).label("can_manage"),
@@ -95,17 +98,25 @@ def list_documents(user, *, document_id=None, ready_only=False):
         statement = statement.where(Document.id == document_id)
     if ready_only:
         statement = statement.where(Document.status == "ready")
+    if dossier_id is not None:
+        statement = statement.where(Document.dossier_id == dossier_id)
     with database() as db:
-        return [
+        documents = [
             dict(row) | {"ocr_pages": json.loads(row["ocr_pages"])}
             for row in db.execute(statement).mappings()
         ]
+    for document in documents:
+        try:
+            document["size_bytes"] = (FILES / f"{document['id']}.pdf").stat().st_size
+        except FileNotFoundError:
+            document["size_bytes"] = None
+    return documents
 
 
-def audit_read(action, user, document_id=None, *, detail="", ready_only=False):
+def audit_read(action, user, document_id=None, *, detail="", ready_only=False, dossier_id=None):
     """Log a read attempt after checking scoped document visibility in SQL."""
     with database() as db:
-        dossier_id = name = None
+        name = None
         if document_id is not None:
             statement = select(Document.name, Document.dossier_id).where(
                 Document.id == document_id, Document.id.in_(visible_documents(user)),
@@ -161,10 +172,12 @@ def _lexical_match(text, question, language):
     return vector.bool_op("@@")(terms), func.ts_rank_cd(vector, terms)
 
 
-def rank_passages(question_vector, user, document_id=None, limit=8, *, question=""):
+def rank_passages(question_vector, user, document_id=None, limit=8, *, question="", dossier_id=None):
     if limit == 0:
         return []
     scope = _visible_passages(user, document_id).where(Document.embedding_model == EMBED_MODEL)
+    if dossier_id is not None:
+        scope = scope.where(Document.dossier_id == dossier_id)
     pool_size = max(8, limit) if limit > 0 else None
 
     with database() as db:
@@ -237,8 +250,8 @@ def manageable_departments(user):
         ).mappings()]
 
 
-def manage_document(document_id, user, *, confidentiality=None):
-    """Update confidentiality, or delete when no new level was supplied."""
+def manage_document(document_id, user, *, confidentiality=None, reprocess=False):
+    """Apply an authorized document change while holding the document lock."""
     with database() as db:
         document = db.scalar(select(Document).where(
             Document.id == document_id, Document.id.in_(visible_documents(user)),
@@ -247,15 +260,27 @@ def manage_document(document_id, user, *, confidentiality=None):
             return "missing"
         if not db.scalar(select(can_manage_department(user, document.department_id))):
             return "forbidden"
-        if confidentiality is None:
+        if reprocess:
+            if document.status == "processing":
+                return "processing"
+            if not (FILES / f"{document_id}.pdf").is_file():
+                return "file_missing"
+            db.execute(delete(Passage).where(Passage.document_id == document_id))
+            document.status = "processing"
+            document.indexing_error = None
+            document.embedding_model = EMBED_MODEL
+            action = "document_reprocess"
+        elif confidentiality is None:
             db.execute(delete(Passage).where(Passage.document_id == document_id))
             db.delete(document)
+            action = "document_delete"
         elif confidentiality == "department" and document.department_id is None:
             return "department_required"
         else:
             document.confidentiality = confidentiality
+            action = "confidentiality_change"
         audit.record(
-            db, "document_delete" if confidentiality is None else "confidentiality_change",
+            db, action,
             user_id=user.id, document_id=document_id, dossier_id=document.dossier_id,
             detail=confidentiality or "",
         )

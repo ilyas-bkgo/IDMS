@@ -12,7 +12,16 @@ from models import Dossier, DossierMember, User
 from permissions import can_manage_department, is_admin
 from question_count import inspect_worksheet
 
-INVENTORY = re.compile(r"\b(?:how many (?:documents|pdfs|files)|combien de (?:documents|pdf|fichiers))\b", re.I)
+INVENTORY = re.compile(
+    r"(?:how many (?:indexed )?(?:documents|pdfs|files)"
+    r"(?: (?:are there|are|do (?:we|i) have))?"
+    r"(?: in (?:the|my|our) (?:system|library))?(?: (?:now|currently))?"
+    r"|combien de (?:documents|pdfs?|fichiers)(?: indexés)?"
+    r"(?: (?:y a-t-il|sont disponibles))?"
+    r"(?: dans (?:le système|la bibliothèque))?)"
+    r"(?:[ ,?]+(?:and )?(?:what (?:are they|they are) about)(?: and how many questions they have)?)?[ ?.]*",
+    re.I,
+)
 QUESTION_TOTAL = re.compile(r"\b(?:how many questions|combien de questions)\b", re.I)
 TOPICS = re.compile(r"\b(?:about|summari[sz]e|summary|topics?|résum[ée]|parlent?)\b", re.I)
 ASSIGNMENTS_EN = re.compile(
@@ -55,9 +64,9 @@ def _assignment_overview(question: str, user) -> dict | None:
 
 
 def _dossier_overview(question: str, user) -> dict | None:
-    question = " ".join(question.casefold().split()).rstrip(" ?.")
+    question = question.strip().casefold()
 
-    if question == "quels dossiers puis-je consulter":
+    if " ".join(question.rstrip(" ?.").split()) == "quels dossiers puis-je consulter":
         dossiers = list_dossiers(user)
         lines = [f"• {d.reference} — {d.title}" for d in dossiers]
         return {
@@ -66,21 +75,22 @@ def _dossier_overview(question: str, user) -> dict | None:
         }
 
     count_match = re.fullmatch(
-        r"combien de documents contient le dossier ([a-z0-9-]+)", question
+        r"combien de documents contient le dossier\s+(.+)", question, re.S
     )
     member_match = re.fullmatch(
-        r"(?:qui est affect[ée] au dossier|[aà] qui j['’ ]ai affect[ée]r?(?: le dossier)?) ([a-z0-9-]+)",
+        r"(?:qui est affect[ée] au dossier|[aà] qui j['’ ]ai affect[ée]r?(?: le dossier)?) (.+)",
         question,
     )
     match = count_match or member_match
     if match is None:
         return None
 
-    reference = match.group(1)
-    matches = [
-        d for d in list_dossiers(user)
-        if d.reference.casefold() == reference
-    ]
+    reference = match.group(1).strip()
+    dossiers = list_dossiers(user)
+    matches = [d for d in dossiers if d.reference.casefold() == reference]
+    if not matches and reference.endswith(("?", ".", "!")):
+        reference = reference[:-1].rstrip()
+        matches = [d for d in dossiers if d.reference.casefold() == reference]
 
     if not matches:
         return {"answer": "Aucun dossier accessible avec cette référence.", "sources": []}
@@ -120,7 +130,7 @@ def overview(question: str, document_id: str | None, user) -> dict | None:
         assignments = _assignment_overview(question, user)
         if assignments is not None:
             return assignments
-    inventory = not document_id and bool(INVENTORY.search(question))
+    inventory = not document_id and bool(INVENTORY.fullmatch(" ".join(question.split())))
     titles = bool(TOPICS.search(question))
     counts = bool(QUESTION_TOTAL.search(question))
     if not inventory and not (document_id and titles and counts):
@@ -131,8 +141,11 @@ def overview(question: str, document_id: str | None, user) -> dict | None:
     sources = []
     if inventory:
         total = len(documents)
-        sections.append(f"There {'is' if total == 1 else 'are'} {total} indexed "
-                        f"{'document' if total == 1 else 'documents'} in the library.")
+        if question.casefold().lstrip().startswith("combien"):
+            sections.append(f"Bibliothèque : {total} " + ("document indexé." if total == 1 else "documents indexés."))
+        else:
+            sections.append(f"There {'is' if total == 1 else 'are'} {total} indexed "
+                            f"{'document' if total == 1 else 'documents'} in the library.")
 
     # Inventory comes from visible PostgreSQL rows. Evidence for summaries and counts is
     # collected per document so one PDF cannot crowd another out of the results.

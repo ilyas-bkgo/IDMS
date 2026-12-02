@@ -66,7 +66,7 @@
         <nav id="navigation" aria-label="Workspace">
           <button data-view="library-view" data-icon="library" aria-current="page">Library</button>
           <button data-view="dossiers-view" data-icon="folder">Dossiers</button>
-          <button data-view="ask-view" data-icon="spark">Ask AI</button>
+          <button data-view="ask-view" data-icon="spark">Library assistant</button>
           <button data-view="admin-view" data-icon="users" id="admin-navigation" hidden>Administration</button>
         </nav>
         <div class="sidebar-footer">
@@ -83,7 +83,7 @@
       <section id="library-view">
         <div class="page-heading split-heading">
           <div><h1>Library</h1><p class="muted">Browse the documents you can access.</p></div>
-          <div class="heading-actions"><button id="open-assistant" type="button" class="secondary" data-icon="dock" aria-controls="assistant-drawer" aria-expanded="false">Open AI panel</button><button id="open-upload" data-icon="upload" type="button" hidden>Upload PDF</button></div>
+          <div class="heading-actions"><button id="open-assistant" type="button" class="secondary" data-icon="dock" aria-controls="assistant-drawer" aria-expanded="false">Ask the library</button><button id="open-upload" data-icon="upload" type="button" hidden>Upload PDF</button></div>
         </div>
         <p id="upload-unavailable" class="status" hidden>Ask an admin to assign you to a department before uploading.</p>
         <p id="document-status" class="status" role="status"></p>
@@ -129,6 +129,10 @@
               <span class="visually-hidden">Find a matter</span>
               <input id="matter-search" type="search" placeholder="Find a matter">
             </label>
+            <label class="matter-status-filter" for="matter-status-filter">Case status</label>
+            <select id="matter-status-filter">
+              <option value="">All statuses</option><option value="open">Open</option><option value="closed">Closed</option>
+            </select>
             <div class="skeleton-list" aria-hidden="true"><i></i><i></i><i></i></div>
             <p id="dossiers-empty" class="muted" hidden>No dossiers are available to you.</p>
             <ul id="dossier-list"></ul>
@@ -174,6 +178,7 @@
         <div id="assistant-page">
           <div id="assistant-content">
             <div id="assistant-output">
+              <p id="submitted-scope" hidden></p>
               <p id="submitted-question" dir="auto" hidden></p>
               <p id="query-status" class="status" role="status"></p>
               <section id="answer" hidden aria-live="polite">

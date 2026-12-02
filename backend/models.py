@@ -47,9 +47,11 @@ class UserDepartment(Base):
 
 class Dossier(Base):
     __tablename__ = "dossiers"
+    __table_args__ = (CheckConstraint("status IN ('open', 'closed')", name="ck_dossiers_status"),)
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     reference: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(6), server_default="open")
     title: Mapped[str] = mapped_column(Text)
     department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"))
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
@@ -125,7 +127,10 @@ class Session(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_log"
-    __table_args__ = (Index("ix_audit_log_created_at_id", "created_at", "id"),)
+    __table_args__ = (
+        Index("ix_audit_log_created_at_id", "created_at", "id"),
+        Index("ix_audit_log_dossier_activity", "dossier_id", "created_at"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

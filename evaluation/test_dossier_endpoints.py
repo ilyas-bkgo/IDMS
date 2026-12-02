@@ -87,3 +87,48 @@ def test_dossier_picker_and_roster_respect_role_and_department(library):
     assert roster.status_code == 200
     assert {row["id"] for row in roster.json()} == {user_ids[name] for name in ("alice", "peer", "manager")}
     assert [row["id"] for row in roster.json() if row["is_member"]] == [user_ids["alice"]]
+
+
+
+def test_case_workspace_metadata_scope_and_document_actions(library, monkeypatch):
+    _, users, sign_in, sent = library
+    admin, manager, alice, bob = (sign_in(name) for name in ("admin", "manager", "alice", "bob"))
+    with database() as db:
+        sales = db.scalar(select(Department.id).where(Department.name == "Sales"))
+    case = admin.post("/api/dossiers", json={
+        "department_id": sales, "reference": "2026/042", "title": "Fictional dossier",
+    }).json()
+    dossier_id = case["id"]
+    path = f"/api/dossiers/{dossier_id}"
+    assert case["status"] == "open"
+    assert manager.put(f"{path}/members/{users['bob']}").status_code == 404
+    assert manager.put(f"{path}/members/{users['alice']}").status_code == 204
+    assert alice.patch(f"{path}/status", json={"status": "closed"}).status_code == 404
+    assert manager.patch(f"{path}/status", json={"status": "closed"}).status_code == 204
+
+    monkeypatch.setattr("main.extract_passages", lambda file: (1, [], [(1, "Dossier-only evidence")]))
+    pdf = b"%PDF-synthetic"
+    result = manager.post("/api/documents", params={"dossier_id": dossier_id},
+                          files={"file": ("example.pdf", pdf, "application/pdf")})
+    assert result.status_code == 201
+    doc_id = result.json()["id"]
+    doc_url = f"/api/documents/{doc_id}"
+    alice_doc = next(doc for doc in alice.get("/api/documents").json() if doc["id"] == doc_id)
+    assert alice_doc["size_bytes"] == len(pdf)
+    assert alice_doc["uploader"] == "manager"
+    assert alice_doc["created_at"]
+    for client, expected in ((manager, 0), (alice, 1)):
+        summary, = client.get("/api/dossiers").json()
+        assert summary["status"] == "closed"
+        assert summary["document_count"] == expected
+        assert summary["last_activity"] >= summary["created_at"]
+    assert alice.get(f"{doc_url}/pdf?download=true").headers["content-disposition"].startswith("attachment")
+    assert bob.get(f"{doc_url}/pdf?download=true").status_code == 404
+    assert alice.post(f"{doc_url}/reprocess").status_code == 403
+    assert manager.post(f"{doc_url}/reprocess").status_code == 404
+    assert admin.post(f"{doc_url}/reprocess").status_code == 202
+    assert bob.post("/api/ask", json={"question": "Show evidence", "dossier_id": dossier_id}).status_code == 404
+    answer = alice.post("/api/ask", json={"question": "Show evidence", "dossier_id": dossier_id})
+    assert answer.status_code == 200
+    assert sent["evidence"][-1] == ["Dossier-only evidence"]
+    assert [source["document_id"] for source in answer.json()["sources"]] == [doc_id]
