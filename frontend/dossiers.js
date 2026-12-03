@@ -10,6 +10,7 @@ import {
   indexingBadge,
   openUpload,
   refreshLibrary,
+  reprocessButton,
 } from "./library.js";
 import { closePreview, pdfLink, previewLink, updatePreviewSelection } from "./pdf-preview.js";
 import { state } from "./state.js";
@@ -139,14 +140,6 @@ function dossierFileMenu(doc) {
   download.addEventListener("click", closeMenu);
   actions.append(download);
   if (doc.can_manage) {
-    const retry = node("button", t("Re-process PDF"), "secondary");
-    retry.type = "button";
-    retry.prepend(icon("refresh"));
-    retry.disabled = doc.status === "processing" || doc.size_bytes === null;
-    retry.addEventListener("click", async () => {
-      closeMenu();
-      await changeDocument(doc, retry, "POST", "/reprocess");
-    });
     const remove = node("button", t("Delete PDF"), "secondary danger");
     remove.type = "button";
     remove.addEventListener("click", async () => {
@@ -155,7 +148,7 @@ function dossierFileMenu(doc) {
         await changeDocument(doc, remove, "DELETE");
       }
     });
-    actions.append(retry, remove);
+    actions.append(reprocessButton(doc, false, closeMenu), reprocessButton(doc, true, closeMenu), remove);
   }
   menu.append(summary, actions);
   return menu;

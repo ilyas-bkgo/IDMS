@@ -49,7 +49,7 @@ def test_audit_records_document_dossier_and_session_actions(library, monkeypatch
     member_path = f'/api/dossiers/{dossier_id}/members/{users["alice"]}'
     assert admin.put(member_path).status_code == 204
 
-    monkeypatch.setattr("main.extract_passages", lambda path: (1, [], [(1, "Private passage fixture")]))
+    monkeypatch.setattr("main.extract_passages", lambda path, **_options: (1, [], [(1, "Private passage fixture")]))
     upload = admin.post("/api/documents", params={"dossier_id": dossier_id}, files={
         "file": ("fixture.pdf", b"%PDF-1.7", "application/pdf"),
     })

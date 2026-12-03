@@ -19,7 +19,7 @@ def test_upload_is_searchable_only_after_indexing_finishes(library, monkeypatch)
     admin = sign_in("admin")
     tasks = []
     monkeypatch.setattr(BackgroundTasks, "add_task", lambda self, task, *args: tasks.append((task, args)))
-    monkeypatch.setattr("main.extract_passages", lambda path: (1, [1], [(1, "New evidence")]))
+    monkeypatch.setattr("main.extract_passages", lambda path, **_options: (1, [1], [(1, "New evidence")]))
     response = admin.post("/api/documents", files={"file": ("new.pdf", b"%PDF-1.7", "application/pdf")})
     assert response.status_code == 201
     document_id = response.json()["id"]
@@ -62,7 +62,7 @@ def test_upload_is_searchable_only_after_indexing_finishes(library, monkeypatch)
 def test_indexing_failure_keeps_pdf_but_does_not_publish_passages(library, monkeypatch):
     _, _, sign_in, _ = library
     admin = sign_in("admin")
-    monkeypatch.setattr("main.extract_passages", lambda path: (1, [], [(1, "Staged evidence")]))
+    monkeypatch.setattr("main.extract_passages", lambda path, **_options: (1, [], [(1, "Staged evidence")]))
 
     def fail_embedding(_texts):
         raise ollama_client.ModelError("Underlying diagnostic")
@@ -101,6 +101,24 @@ def test_ocr_subprocesses_share_one_deadline_across_pages(tmp_path, monkeypatch)
         documents.extract_passages(path)
     assert timeouts == [60, 60, 50, 15]
     assert now == 120
+
+
+def test_explicit_arabic_ocr_replaces_existing_text(tmp_path, monkeypatch):
+    path = tmp_path / "scan.pdf"
+    path.touch()
+    page = SimpleNamespace(extract_text=lambda: "Incorrect existing text", images=[object()])
+    monkeypatch.setattr(documents, "PdfReader", lambda _: SimpleNamespace(is_encrypted=False, pages=[page]))
+    rendered = []
+
+    def ocr(file, number, deadline, language):
+        rendered.append((file, number, language))
+        return "النص العربي"
+
+    monkeypatch.setattr(documents, "ocr_page", ocr)
+    assert documents.extract_passages(path) == (1, [], [(1, "Incorrect existing text")])
+    assert rendered == []
+    assert documents.extract_passages(path, ocr_language="ara") == (1, [1], [(1, "النص العربي")])
+    assert rendered == [(path, 1, "ara")]
 
 
 def test_startup_marks_interrupted_indexing_failed(library):

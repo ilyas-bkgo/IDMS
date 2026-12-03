@@ -53,6 +53,8 @@ If the app reports a refused PostgreSQL connection, check that `db` is running a
 
 ## Install on another machine
 
+For Windows, follow the [Ubuntu on WSL 2 guide](windows-install.md). Agents can use the [Windows installation checklist](windows-agent-install.md).
+
 The commands below use Docker Engine on Fedora or another Linux distribution. Docker supplies PostgreSQL, FastAPI, and the frontend. Install Git, Docker with the Compose plugin, and Ollama on the host. Neovim is used in the examples to edit `.env`. For another Linux distribution, use its Docker Engine installation guide. Docker Desktop requires host networking enabled and Linux containers for this Compose configuration. [Docker Engine installation](https://docs.docker.com/engine/install/) · [Docker Desktop host networking](https://docs.docker.com/engine/network/drivers/host/#docker-desktop)
 
 ### 1. Install prerequisites on a fresh Fedora system

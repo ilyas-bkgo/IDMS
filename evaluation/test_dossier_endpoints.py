@@ -35,7 +35,7 @@ def test_admin_and_manager_can_manage_dossiers_in_their_scope(library, monkeypat
     for client, path in ((manager, own_member), (admin, other_member)):
         assert client.put(path).status_code == client.put(path).status_code == 204
 
-    monkeypatch.setattr("main.extract_passages", lambda path: (1, [], [(1, "Fictional evidence")]))
+    monkeypatch.setattr("main.extract_passages", lambda path, **_options: (1, [], [(1, "Fictional evidence")]))
     pdf = (storage.FILES / f"{docs['sales']}.pdf").read_bytes()
 
     def upload(client, dossier_id, **parameters):
@@ -106,7 +106,7 @@ def test_case_workspace_metadata_scope_and_document_actions(library, monkeypatch
     assert alice.patch(f"{path}/status", json={"status": "closed"}).status_code == 404
     assert manager.patch(f"{path}/status", json={"status": "closed"}).status_code == 204
 
-    monkeypatch.setattr("main.extract_passages", lambda file: (1, [], [(1, "Dossier-only evidence")]))
+    monkeypatch.setattr("main.extract_passages", lambda file, **_options: (1, [], [(1, "Dossier-only evidence")]))
     pdf = b"%PDF-synthetic"
     result = manager.post("/api/documents", params={"dossier_id": dossier_id},
                           files={"file": ("example.pdf", pdf, "application/pdf")})
@@ -124,9 +124,18 @@ def test_case_workspace_metadata_scope_and_document_actions(library, monkeypatch
         assert summary["last_activity"] >= summary["created_at"]
     assert alice.get(f"{doc_url}/pdf?download=true").headers["content-disposition"].startswith("attachment")
     assert bob.get(f"{doc_url}/pdf?download=true").status_code == 404
-    assert alice.post(f"{doc_url}/reprocess").status_code == 403
-    assert manager.post(f"{doc_url}/reprocess").status_code == 404
-    assert admin.post(f"{doc_url}/reprocess").status_code == 202
+    assert alice.post(f"{doc_url}/reprocess", params={"ocr_language": "ara"}).status_code == 403
+    assert manager.post(f"{doc_url}/reprocess", params={"ocr_language": "ara"}).status_code == 404
+    assert admin.post(f"{doc_url}/reprocess", params={"ocr_language": "unknown"}).status_code == 422
+    ocr_requests = []
+
+    def reextract(file, *, ocr_language):
+        ocr_requests.append(ocr_language)
+        return 1, [1], [(1, "Dossier-only evidence")]
+
+    monkeypatch.setattr("main.extract_passages", reextract)
+    assert admin.post(f"{doc_url}/reprocess", params={"ocr_language": "ara"}).status_code == 202
+    assert ocr_requests == ["ara"]
     assert bob.post("/api/ask", json={"question": "Show evidence", "dossier_id": dossier_id}).status_code == 404
     answer = alice.post("/api/ask", json={"question": "Show evidence", "dossier_id": dossier_id})
     assert answer.status_code == 200

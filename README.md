@@ -24,6 +24,8 @@ Use the dossier list to find a case by title, reference, or department. The sele
 
 ## Run locally
 
+**Windows:** Follow the [Windows installation guide for Ubuntu on WSL 2](docs/windows-install.md). If you want a coding agent to do the setup, point it to the [Windows installation checklist for agents](docs/windows-agent-install.md).
+
 See the [Neovim command runbook](docs/nvim-runbook.md) for daily commands on Fedora and a fresh installation on another machine.
 
 Use the steps below to run FastAPI directly with Uvicorn, or jump to [Run the app in Docker](#run-the-app-in-docker) to run both IDMS services with Compose.
@@ -222,7 +224,7 @@ Background task → extract text or run OCR → split and embed passages → mar
 
 A passage stays within one PDF page so the app can cite that page directly. The page number is its position in the PDF viewer, starting at 1. Word-based splitting is easy to inspect, but it can cut sentences in half and collapse table formatting. Each passage stores the document ID, page number, text, and vector. The database also records which embedding model produced the vectors.
 
-The original PDFs live in `data/pdfs/` under generated IDs. The library and dossier views refresh while indexing is in progress. The OCR subprocesses share a two-minute deadline per PDF. If indexing fails, the app keeps the original and shows the error. Search and Q&A use ready documents only. The indexing task runs inside FastAPI, so an abrupt server exit can leave a PDF marked as processing. Delete and re-upload it to retry.
+The original PDFs live in `data/pdfs/` under generated IDs. The library and dossier views refresh while indexing is in progress. The OCR subprocesses share a two-minute deadline per PDF. If an Arabic PDF already has an unreadable text layer, a user with document management access can choose **Re-index with Arabic OCR** from the document actions. This replaces the indexed text using Arabic OCR and keeps the PDF and its page numbers. If indexing fails, the app keeps the original and shows the error. Search and Q&A use ready documents only.
 
 ### Searching and asking
 
@@ -233,7 +235,7 @@ Question → filter to permitted, ready passages → cosine and keyword rankings
 
 Search combines pgvector cosine distance and PostgreSQL full-text search using Reciprocal Rank Fusion. Keyword search uses French stemming with the `simple` fallback. The displayed similarity score remains cosine similarity (`1 - distance`), rounded to four decimal places.
 
-Q&A uses the search results as evidence when searching across the library or when a selected document exceeds the evidence budget. The backend assigns each supplied passage an ID and asks Qwen for answer text and supporting IDs. It checks that each returned ID exists and maps it to the original page. When Qwen returns no supporting IDs, the UI says it found insufficient evidence. Valid IDs alone cannot establish that the cited passage supports the answer, so check the source text when evaluating the system.
+Q&A uses the search results as evidence when searching across the library or when a selected document exceeds the evidence budget. Qwen returns a passage ID and a quotation for each citation. The backend checks that the quotation occurs in the cited passage, and the UI shows that excerpt beside the original page. Answers to Arabic questions grounded in Arabic text use the verified quotations directly. Check that each excerpt addresses the question when evaluating the system.
 
 For “How many questions are in this PDF?”, select one worksheet in the search dropdown. [question_count.py](backend/question_count.py) scans every page's selectable text for explicit question labels and numbered exercise lines containing a question mark. It cites the pages where those lines appear. The SQL worksheet has 7 labeled questions and 5 other numbered question prompts. A line with multiple questions counts as one prompt. This rule applies to worksheets with recognizable question labels and selectable text.
 
@@ -247,6 +249,7 @@ An inventory question such as “How many documents are in the system, what are 
 - [UML diagrams (French)](docs/pfe/uml.md)
 - [Backup and restore rehearsal (French)](docs/pfe/sauvegarde-restauration.md)
 - [Local verification results (French)](docs/pfe/verification-locale.md)
+- [Live bilingual demo with public Moroccan legal PDFs (French)](docs/pfe/demo-droit-marocain.md)
 
 ## Reproduce the PFE demo
 

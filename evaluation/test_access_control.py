@@ -87,7 +87,7 @@ def library(monkeypatch, tmp_path, password_hash):
                 sent["evidence"].append([passage["text"] for passage in evidence])
                 return {"message": {"content": json.dumps({
                     "answer": "Answer from the supplied evidence.",
-                    "citations": [passage["id"] for passage in evidence],
+                    "citations": [{"id": passage["id"], "quote": passage["text"]} for passage in evidence],
                 })}}
 
             monkeypatch.setattr(ollama_client, "embed", fake_embed)
@@ -251,7 +251,7 @@ def test_manager_cannot_upload_delete_or_change_confidentiality_in_another_depar
 def test_manager_can_upload_delete_and_change_confidentiality_in_own_department(library, monkeypatch):
     docs, _, sign_in, _ = library
     manager = sign_in("manager")
-    monkeypatch.setattr("main.extract_passages", lambda path: (1, [], [(1, "Uploaded evidence")]))
+    monkeypatch.setattr("main.extract_passages", lambda path, **_options: (1, [], [(1, "Uploaded evidence")]))
 
     upload = upload_to_same_department(manager, docs["sales"])
     assert upload.status_code == 201

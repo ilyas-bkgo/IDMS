@@ -3,7 +3,7 @@
 from contextlib import asynccontextmanager
 from logging import getLogger
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path as PathParameter, Request, Response, UploadFile
@@ -122,9 +122,9 @@ def departments(user: SignedInUser):
     return storage.manageable_departments(user)
 
 
-def index_document(document_id: str, path: Path):
+def index_document(document_id: str, path: Path, *, ocr_language: str | None = None):
     try:
-        pages, ocr_pages, passages = extract_passages(path)
+        pages, ocr_pages, passages = extract_passages(path, ocr_language=ocr_language)
         vectors = ollama_client.embed([text for _, text in passages])
         storage.finish_indexing(document_id, pages, ocr_pages, passages, vectors)
     except DocumentError as error:
@@ -235,10 +235,15 @@ def delete_document(document_id: UUID, user: SignedInUser):
 
 
 @app.post("/api/documents/{document_id}/reprocess", status_code=202)
-def reprocess_document(document_id: UUID, user: SignedInUser, background_tasks: BackgroundTasks):
+def reprocess_document(
+    document_id: UUID, user: SignedInUser, background_tasks: BackgroundTasks,
+    ocr_language: Literal["ara"] | None = None,
+):
     identifier = document_id.hex
     require_document_mutation(storage.manage_document(identifier, user, reprocess=True))
-    background_tasks.add_task(index_document, identifier, storage.FILES / f"{identifier}.pdf")
+    background_tasks.add_task(
+        index_document, identifier, storage.FILES / f"{identifier}.pdf", ocr_language=ocr_language,
+    )
     return {"id": identifier, "status": "processing"}
 
 

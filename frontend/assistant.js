@@ -81,7 +81,8 @@ export function clearAnswer() {
 
 function appendSource(source, index, mode) {
   const card = node("article");
-  const target = { id: source.document_id, name: source.name, page: source.page, excerpt: source.text };
+  const evidence = source.quote ?? source.text;
+  const target = { id: source.document_id, name: source.name, page: source.page, excerpt: evidence };
   const link = previewLink(pdfLink(source.document_id, "", source.page), target);
   const heading = node("span", null, "source-heading");
   const name = node("strong", source.name);
@@ -90,7 +91,7 @@ function appendSource(source, index, mode) {
   heading.append(name, page);
   link.append(heading);
   if (mode === "search") link.append(node("small", t("Cosine similarity {score}", { score: source.score.toFixed(3) })));
-  const excerpt = node("p", source.text);
+  const excerpt = node("p", evidence);
   excerpt.dir = "auto";
   link.append(excerpt);
   card.append(link);

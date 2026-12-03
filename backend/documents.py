@@ -24,12 +24,11 @@ def ocr_timeout(deadline: float) -> float:
     return min(60, remaining)
 
 
-def ocr_page(path: Path, page: int, deadline: float) -> str:
-    # OCR operates on pixels. Render just this page so the page number stays
-    # the same and we don't redo extraction on pages with usable text.
+def ocr_page(path: Path, page: int, deadline: float, language: str | None = None) -> str:
+    # OCR operates on pixels. Render just this page to preserve its page number.
     with TemporaryDirectory() as directory:
         image = Path(directory) / "page"
-        language = os.getenv("IDMS_OCR_LANG", "eng+fra")
+        language = language or os.getenv("IDMS_OCR_LANG", "eng+fra")
         try:
             subprocess.run(
                 ["pdftoppm", "-f", str(page), "-l", str(page), "-r", "200",
@@ -53,7 +52,7 @@ def ocr_page(path: Path, page: int, deadline: float) -> str:
         return result.stdout
 
 
-def extract_passages(path: Path) -> tuple[int, list[int], list[tuple[int, str]]]:
+def extract_passages(path: Path, *, ocr_language: str | None = None) -> tuple[int, list[int], list[tuple[int, str]]]:
     deadline = monotonic() + OCR_DOCUMENT_SECONDS
     with path.open("rb") as source:
         reader = PdfReader(source)
@@ -67,10 +66,9 @@ def extract_passages(path: Path) -> tuple[int, list[int], list[tuple[int, str]]]
         passages = []
         for number, page in enumerate(reader.pages, start=1):
             text = page.extract_text() or ""
-            # A truly empty page can be skipped. An image-only page needs OCR.
-            # Inline images are also exposed through pypdf's page.images.
-            if not text.strip() and len(page.images):
-                text = ocr_page(path, number, deadline)
+            # An explicit OCR language replaces even a nonempty text layer.
+            if ocr_language is not None or (not text.strip() and len(page.images)):
+                text = ocr_page(path, number, deadline, ocr_language)
                 ocr_pages.append(number)
             passages.extend((number, chunk) for chunk in chunk_page(text))
 

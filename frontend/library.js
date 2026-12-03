@@ -176,7 +176,7 @@ function documentControls(doc) {
   const save = node("button", t("Save access"), "secondary");
   const remove = node("button", t("Delete PDF"), "secondary danger");
   remove.type = "button";
-  actions.append(save, remove);
+  actions.append(save, reprocessButton(doc, true), remove);
   if (!doc.dossier_id) form.append(label);
   if (doc.dossier_id) save.hidden = true;
   form.append(actions);
@@ -193,6 +193,20 @@ function documentControls(doc) {
   return details;
 }
 
+export function reprocessButton(doc, useArabicOcr, beforeReprocess) {
+  const label = useArabicOcr ? "Re-index with Arabic OCR" : "Re-process PDF";
+  const button = node("button", t(label), "secondary");
+  button.type = "button";
+  button.prepend(icon("refresh"));
+  button.disabled = doc.status === "processing" || doc.size_bytes === null;
+  button.addEventListener("click", async () => {
+    beforeReprocess?.();
+    const suffix = useArabicOcr ? "/reprocess?ocr_language=ara" : "/reprocess";
+    await changeDocument(doc, button, "POST", suffix);
+  });
+  return button;
+}
+
 export async function changeDocument(doc, button, method, suffix = "", body) {
   button.disabled = true;
   const statusId = el("dossiers-view").hidden ? "document-status" : "dossier-status";
@@ -200,6 +214,7 @@ export async function changeDocument(doc, button, method, suffix = "", body) {
   try {
     // DELETE /api/documents/{id} → backend/main.py: delete_document().
     // POST /api/documents/{id}/reprocess → backend/main.py: reprocess_document().
+    // The optional ocr_language=ara asks the backend to OCR every page in Arabic.
     // PATCH /api/documents/{id}/confidentiality → backend/main.py: update_confidentiality().
     await send(`/api/documents/${doc.id}${suffix}`, method, body);
     el("submitted-question").hidden = true;
