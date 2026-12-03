@@ -4,6 +4,8 @@ A local document library for a small law firm, built as a PFE project. Users can
 
 ## Interface
 
+![IDMS walkthrough showing sign-in, a fictional dossier, and an assistant answer with its source page](docs/demo/idms-demo.gif)
+
 [Watch the 26-second IDMS walkthrough (MP4)](docs/demo/idms-demo.mp4)
 
 The recording uses a fictional contract. It shows signing in, opening a dossier, asking the assistant about the contract, and following the citation to page 2. The wait for the answer was shortened in the video.
