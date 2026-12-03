@@ -1,5 +1,21 @@
 # Vérification locale du PFE
 
+## Vérification de la correction des citations
+
+Le 3 décembre 2026, le code du commit `1a6533dd876337f53cf9ded1cbf156116fb2d33b` a été vérifié avec `backend/.venv/bin/python -m pytest -q`. **91 tests réussis en 32,46 s**, avec un avertissement de dépréciation de Starlette concernant `TestClient` et `httpx`.
+
+Avant la correction, les 10 essais de la question française sur le contrat fictif ont renvoyé une réponse vide. La citation proposée commençait par « Le préavis » alors que le passage disait « le préavis ». Cette majuscule était la seule différence de caractères dans les 10 comparaisons.
+
+Après la correction, trois séries de dix appels à `/api/ask` ont été réalisées avec le contrat fictif sélectionné, une base PostgreSQL temporaire et les modèles locaux `qwen3:4b-instruct` et `embeddinggemma:latest`. Le statut HTTP était 200 pour les 30 appels.
+
+| Question | Réponse non vide | Citation vérifiée en page 2 | Délai indiqué de 37 jours | Durée min.–max. |
+| --- | ---: | ---: | ---: | ---: |
+| Quel est le délai de préavis obligatoire pour résilier le contrat ? | 10/10 | 10/10 | 10/10 | 5,90–7,17 s |
+| ما مدة الإشعار المسبق اللازمة لإنهاء العقد؟ | 10/10 | 10/10 | 10/10 | 7,34–15,67 s |
+| Quelle est la masse de Neptune ? | 0/10 | 0/10 | — | 1,83–5,19 s |
+
+Pour Neptune, IDMS s’est abstenu dans les dix essais. Aucune citation et aucun passage de repli n’ont été affichés. Le test d’intégration vérifie séparément que le repli après rejet d’une citation reprend le classement de la recherche avec les mêmes droits d’accès.
+
 Les essais ont été exécutés le 3 décembre 2026 sur le code du commit `f23041f`. Ils utilisent des bases PostgreSQL temporaires et un contrat fictif. La bibliothèque habituelle n’a pas été utilisée. Le code a été cloné dans un répertoire temporaire. L’environnement Python déjà installé sur la machine a servi à exécuter les tests. Un second clone a été construit et démarré avec Docker Compose dans un projet isolé.
 
 ## Fonctionnement de l’application
