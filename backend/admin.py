@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, SecretStr, StringConstraints
-from sqlalchemy import delete, select, text
+from sqlalchemy import case, delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 import audit
@@ -55,7 +55,12 @@ def list_audit(
         date_to = date_to.replace(tzinfo=timezone.utc)
     if date_from is not None and date_to is not None and date_from > date_to:
         raise HTTPException(422, "date_from must be on or before date_to.")
-    statement = select(AuditLog)
+    # Older search and question events can contain excerpts of user input.
+    statement = select(
+        AuditLog.id, AuditLog.user_id, AuditLog.action, AuditLog.document_id,
+        AuditLog.dossier_id, AuditLog.created_at,
+        case((AuditLog.action.in_(("search", "ask")), ""), else_=AuditLog.detail).label("detail"),
+    )
     for column, value in ((AuditLog.user_id, user_id), (AuditLog.action, action)):
         if value is not None:
             statement = statement.where(column == value)
@@ -65,7 +70,7 @@ def list_audit(
         statement = statement.where(AuditLog.created_at <= date_to)
     statement = statement.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).offset(offset).limit(limit)
     with database() as db:
-        return [AuditRecord.model_validate(row) for row in db.scalars(statement)]
+        return [AuditRecord.model_validate(row) for row in db.execute(statement).mappings()]
 
 
 class CreateUser(BaseModel):

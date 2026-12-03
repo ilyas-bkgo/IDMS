@@ -1,7 +1,11 @@
-"""Audit events preserve permissions and keep only bounded request details."""
+"""Audit events preserve permissions and keep search and question text private."""
 
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import select
+
+from models import AuditLog
+from storage import database
 from test_access_control import library, password_hash
 
 
@@ -71,7 +75,7 @@ def test_audit_records_document_dossier_and_session_actions(library, monkeypatch
     }
     assert all(row["dossier_id"] == dossier_id for row in document_rows.values())
     for action in ("search", "ask"):
-        assert document_rows[action]["detail"] == question[:80]
+        assert document_rows[action]["detail"] == ""
         assert document_rows[action]["user_id"] == users["alice"]
         assert not any(row["action"] == action and row["document_id"] == docs["finance"] for row in rows)
     assert sum(row["action"] == "pdf_open" for row in rows) == 1
@@ -80,3 +84,24 @@ def test_audit_records_document_dossier_and_session_actions(library, monkeypatch
     assert [row["action"] for row in member_rows] == ["dossier_member_remove", "dossier_member_add"]
     assert all(row["dossier_id"] == dossier_id and row["user_id"] == users["admin"] for row in member_rows)
     assert any(row["action"] == "logout" and row["user_id"] == users["alice"] for row in rows)
+    with database() as db:
+        stored = db.execute(
+            select(AuditLog.action, AuditLog.detail)
+            .where(AuditLog.document_id == document_id, AuditLog.action.in_(("search", "ask")))
+        ).all()
+    assert dict(stored) == {"search": "", "ask": ""}
+
+
+def test_admin_audit_hides_legacy_query_text(library):
+    _, users, sign_in, _ = library
+    admin = sign_in("admin")
+    private_text = "Fictional legacy query"
+    with database() as db:
+        for action in ("search", "ask"):
+            db.add(AuditLog(action=action, user_id=users["alice"], detail=private_text))
+
+    for action in ("search", "ask"):
+        response = admin.get("/api/admin/audit", params={"action": action})
+        assert response.status_code == 200
+        assert private_text not in response.text
+        assert [row["detail"] for row in response.json()] == [""]

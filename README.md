@@ -24,6 +24,8 @@ Use the dossier list to find a case by title, reference, or department. The sele
 
 ## Run locally
 
+Use the steps below to run FastAPI directly with Uvicorn, or jump to [Run the app in Docker](#run-the-app-in-docker) to run both IDMS services with Compose.
+
 Use Python 3.11 or newer and Docker Compose. From the project root, install the Python dependencies:
 
 ```bash
@@ -69,18 +71,32 @@ Open the [document library](http://127.0.0.1:8000) and sign in. The [interactive
 
 The API docs serve Swagger assets locally. Links to `/redoc` open the same local documentation at `/docs`.
 
+If you are switching from the Docker app container to the local Uvicorn command above, run `docker compose stop app` to free port 8000 and `docker compose up -d --wait db` to keep PostgreSQL available. Then run the migration command and start Uvicorn from the project root.
+
 ### Run the app in Docker
 
-With `.env` configured and Ollama running on the host, stop any local Uvicorn process using port 8000. From the project root:
+Docker Compose runs two services:
+
+| Service | What it runs |
+| --- | --- |
+| `app` | FastAPI and the frontend files. FastAPI serves both the website and the API at `127.0.0.1:8000`. The browser runs the frontend JavaScript. |
+| `db` | PostgreSQL 17 with pgvector. Database records persist in the `postgres_data` Docker volume. The host port is set by `IDMS_DB_PORT` in `.env`, and the default is 5432. |
+
+Ollama runs separately on the host at `127.0.0.1:11434` by default. Start it for search, Q&A, and document indexing.
+
+With `.env` configured, stop any local Uvicorn process using port 8000. From the project root, build and start the app:
 
 ```bash
 mkdir -p data
-docker compose up --build app
+docker compose up -d --build app
+docker compose ps
 ```
 
-The app applies migrations on startup and reuses the PostgreSQL volume and `data/pdfs/` directory. Host networking lets the app reach Ollama at `127.0.0.1:11434`. The app listens on `127.0.0.1:8000`, and the database port is published on loopback. On Docker Desktop, enable host networking first. If your data directory is owned by a UID or GID other than 1000, set `IDMS_UID` and `IDMS_GID` in `.env` to match. [Docker host networking](https://docs.docker.com/engine/network/drivers/host/)
+Compose starts `db` and waits for it to become healthy before starting `app`. The app applies database migrations on startup. Uploaded PDFs are stored in the host's `data/pdfs/` directory. On Docker Desktop, enable host networking first. If your data directory is owned by a UID or GID other than 1000, set `IDMS_UID` and `IDMS_GID` in `.env` to match. [Docker host networking](https://docs.docker.com/engine/network/drivers/host/)
 
 For a fresh database, create the first admin from a second terminal with `docker compose exec app python backend/manage.py create-admin --email admin@example.com --name "Local Admin"`.
+
+To stop both services and keep your data, run `docker compose stop`. After a reboot, make sure Docker is running, then run `docker compose up -d app` from the project root. Use `docker compose up -d --build app` after changing the code. Once the app starts, open the [document library](http://127.0.0.1:8000/).
 
 ### Session cleanup
 
@@ -166,7 +182,7 @@ Managers and admins can choose a department and confidentiality level when uploa
 
 Passwords are stored as Argon2id hashes. The browser keeps a random token in an `HttpOnly`, `SameSite=Lax` cookie, and PostgreSQL keeps only its hash. Sessions expire after eight hours. Logging out or disabling the account invalidates the session. Five failed attempts within 15 minutes lock the email or IP for 15 minutes. A successful sign-in resets the account’s email counter.
 
-Admins can read the activity log through `GET /api/admin/audit` and filter by user, action, or date. Search and question entries keep up to 80 characters. Retrieved passage text stays out of the log.
+Admins can filter activity by user, action, or date. The activity table shows the time, user, action, and related document or dossier. New search and question events store only audit metadata. The admin activity API returns an empty `detail` field for those actions, including older events. Previously stored excerpts stay in the database until removed separately.
 
 ### Filter before rank
 
@@ -175,6 +191,12 @@ PostgreSQL applies `visible_documents(user)` and the indexing status inside the 
 The same visibility rule covers listings, downloads, short-document Q&A, worksheet counts, and library summaries. The search scope **All visible documents** covers the signed-in user’s ready documents. Requests for inaccessible document IDs return `404`.
 
 PostgreSQL row-level security is future hardening. The current policy is enforced by application queries.
+
+## Architecture diagrams
+
+- [Docker services and storage](docs/architecture/docker.md)
+- [Frontend and FastAPI requests](docs/architecture/frontend-backend.md)
+- [Backend and PostgreSQL](docs/architecture/backend-postgres.md)
 
 ## Read the code in this order
 
@@ -185,7 +207,8 @@ PostgreSQL row-level security is future hardening. The current policy is enforce
 | [backend/main.py](backend/main.py) | Follow `upload()` from multipart form data to a saved PDF and a PostgreSQL transaction. Then see how `search()` and `ask()` share `retrieve()`. |
 | [backend/ollama_client.py](backend/ollama_client.py) | Read the two HTTP payloads. EmbeddingGemma produces vectors. Qwen receives a question and the retrieved text with numbered source IDs. |
 | [backend/models.py](backend/models.py) and [backend/storage.py](backend/storage.py) | Read the document and passage models, then follow how `rank_passages()` combines vector and keyword ranks. |
-| [frontend/app.js](frontend/app.js) | Follow a form submission through `fetch()` and see how the browser builds the source links. |
+| [frontend/app.js](frontend/app.js) | Starts the frontend modules and restores the browser session. See [PROJECT_GUIDE.md](PROJECT_GUIDE.md) for the module map. |
+| [frontend/api.js](frontend/api.js) | Shared `fetch()`, JSON requests, and session error handling. |
 | [frontend/i18n.js](frontend/i18n.js) | French and Arabic translations, the language selector, and right-to-left support. |
 
 ### Indexing an upload

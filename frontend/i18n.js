@@ -24,7 +24,6 @@ const french = {
   "Apply filters": "Appliquer les filtres",
   "Date": "Date",
   "Document or dossier": "Document ou dossier",
-  "Detail": "Détail",
   "Previous page": "Page précédente",
   "Next page": "Page suivante",
   "Page {page}": "Page {page}",
@@ -311,7 +310,6 @@ const arabic = {
   "Apply filters": "تطبيق عوامل التصفية",
   "Date": "التاريخ",
   "Document or dossier": "المستند أو ملف القضية",
-  "Detail": "التفاصيل",
   "Previous page": "الصفحة السابقة",
   "Next page": "الصفحة التالية",
   "Page {page}": "الصفحة {page}",
@@ -577,18 +575,18 @@ const arabic = {
   "Choose a scope, then ask a question or find a passage. Open a citation to verify its source.": "اختر نطاقًا، ثم اطرح سؤالًا أو ابحث عن مقطع. افتح الاستشهاد للتحقق من المصدر.",
 };
 const translations = { fr: french, en: {}, ar: arabic };
-let locale;
+export let locale;
 
 function hasTranslation(message) {
   return Object.hasOwn(french, message) || Object.hasOwn(arabic, message);
 }
 
-function t(message, values = {}) {
+export function t(message, values = {}) {
   const translated = Object.hasOwn(translations[locale], message) ? translations[locale][message] : message;
   return translated.replace(/\{(\w+)\}/g, (token, key) => values[key] ?? token);
 }
 
-function translateIndexingError(message) {
+export function translateIndexingError(message) {
   const timeout = /^OCR timed out on page (\d+)\.$/.exec(message);
   if (timeout) return t("OCR timed out on page {page}.", { page: timeout[1] });
 
@@ -618,7 +616,7 @@ for (const element of document.querySelectorAll("[placeholder], [aria-label], [t
   }
 }
 
-function applyLanguage(language) {
+export function applyLanguage(language) {
   locale = Object.hasOwn(translations, language) ? language : "fr";
   document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
   document.documentElement.lang = locale;

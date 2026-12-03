@@ -1,4 +1,4 @@
-# IDMS: project brief for the coding agent
+# IDMS backend guide
 
 ## What this is
 A local, on-premises document management system with AI search and

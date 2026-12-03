@@ -113,8 +113,8 @@ def list_documents(user, *, document_id=None, ready_only=False, dossier_id=None)
     return documents
 
 
-def audit_read(action, user, document_id=None, *, detail="", ready_only=False, dossier_id=None):
-    """Log a read attempt after checking scoped document visibility in SQL."""
+def audit_read(action, user, document_id=None, *, ready_only=False, dossier_id=None):
+    """Log read metadata after checking scoped document visibility in SQL."""
     with database() as db:
         name = None
         if document_id is not None:
@@ -127,7 +127,7 @@ def audit_read(action, user, document_id=None, *, detail="", ready_only=False, d
             if row is None:
                 return None
             name, dossier_id = row
-        audit.record(db, action, user_id=user.id, document_id=document_id, dossier_id=dossier_id, detail=detail)
+        audit.record(db, action, user_id=user.id, document_id=document_id, dossier_id=dossier_id)
         return name
 
 

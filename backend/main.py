@@ -276,7 +276,7 @@ def audit_query(action: str, query: Query, user: CurrentUser):
     if query.dossier_id is not None:
         require_visible_dossier(query.dossier_id, user)
     name = storage.audit_read(
-        action, user, document_id, detail=query.question, ready_only=True, dossier_id=query.dossier_id,
+        action, user, document_id, ready_only=True, dossier_id=query.dossier_id,
     )
     if document_id is not None and name is None:
         raise HTTPException(404, "Document not found.")

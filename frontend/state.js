@@ -1,0 +1,20 @@
+// Shared state lives here when several features need to read or update it.
+export const state = {
+  user: null,
+  departments: [],
+  sessionVersion: 0,
+  accessDocument: null,
+  preview: null,
+  indexingPoll: undefined,
+  accountSessions: [],
+  activityPeople: [],
+  activityRows: [],
+  activityDocuments: new Map(),
+  activityDossiers: new Map(),
+  activityFilters: new URLSearchParams(),
+  dossiers: [],
+  selectedDossier: null,
+  selectedMatterTab: "documents",
+  uploadDossier: null,
+  libraryDocuments: [],
+};
