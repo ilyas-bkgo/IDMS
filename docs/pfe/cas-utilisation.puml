@@ -1,0 +1,34 @@
+@startuml
+title IDMS — Diagramme de cas d’utilisation
+left to right direction
+
+actor "Utilisateur autorisé" as Utilisateur
+actor Collaborateur
+actor Responsable
+actor Administrateur
+
+Collaborateur --|> Utilisateur
+Responsable --|> Utilisateur
+Administrateur --|> Utilisateur
+
+rectangle "Système IDMS" {
+  usecase "S’authentifier" as Connexion
+  usecase "Consulter les PDF autorisés" as Consultation
+  usecase "Rechercher des passages" as Recherche
+  usecase "Poser une question" as Question
+  usecase "Ouvrir une page citée" as Citation
+  usecase "Gérer les documents et dossiers autorisés" as Gestion
+  usecase "Administrer les comptes et services" as Administration
+  usecase "Consulter le journal d’activité" as Journal
+}
+
+Utilisateur -- Connexion
+Utilisateur -- Consultation
+Utilisateur -- Recherche
+Utilisateur -- Question
+Utilisateur -- Citation
+Responsable -- Gestion
+Administrateur -- Gestion
+Administrateur -- Administration
+Administrateur -- Journal
+@enduml

@@ -1,5 +1,7 @@
 # PFE demo and release checks
 
+See the [local PFE verification report](../docs/pfe/verification-locale.md) for the latest recorded check of the Docker setup, backup and restore, and model evaluation.
+
 After the [local setup](../README.md), generate a fictional two-page contract:
 
 ```bash

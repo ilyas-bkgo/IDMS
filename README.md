@@ -24,6 +24,8 @@ Use the dossier list to find a case by title, reference, or department. The sele
 
 ## Run locally
 
+See the [Neovim command runbook](docs/nvim-runbook.md) for daily commands on Fedora and a fresh installation on another machine.
+
 Use the steps below to run FastAPI directly with Uvicorn, or jump to [Run the app in Docker](#run-the-app-in-docker) to run both IDMS services with Compose.
 
 Use Python 3.11 or newer and Docker Compose. From the project root, install the Python dependencies:
@@ -238,6 +240,13 @@ For “How many questions are in this PDF?”, select one worksheet in the searc
 For other questions about a selected short PDF, Qwen receives all indexed passages in page order. This supports questions that need evidence from several sections and works with previously indexed scanned pages as well. The app uses an 8,000-byte evidence budget (including a per-passage allowance) as an estimate for the model's context window. Reading a full PDF takes longer on CPU because the model must process more text. Longer documents and library-wide questions use the hybrid ranking and send up to five passages within a 6,000-byte evidence budget. Page-count and confidentiality questions for a selected PDF use PostgreSQL metadata and can answer in English, French, or Arabic.
 
 An inventory question such as “How many documents are in the system, what are they about, and how many questions do they have?” uses PostgreSQL for the number of indexed documents and evaluates each PDF individually. Recognizable worksheet headings supply a cited outline, and explicit numbering supplies a count. The Merise worksheet has 16 numbered tasks across four exercises. The SQL worksheet has 12 numbered question prompts. For PDFs without recognizable headings, a short indexed PDF can get a model-generated summary. Unsupported counts are reported as unavailable.
+
+## PFE report material
+
+- [Problématique and objectives (French)](docs/pfe/problematique.md)
+- [UML diagrams (French)](docs/pfe/uml.md)
+- [Backup and restore rehearsal (French)](docs/pfe/sauvegarde-restauration.md)
+- [Local verification results (French)](docs/pfe/verification-locale.md)
 
 ## Reproduce the PFE demo
 
