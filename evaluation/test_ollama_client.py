@@ -121,7 +121,6 @@ def test_retry_limits_context_and_rejects_citation_to_omitted_passage(monkeypatc
         return {"message": {"content": json.dumps(response)}}
 
     mock_http(monkeypatch, respond)
-    with pytest.raises(ollama_client.ModelError, match="invalid source data"):
-        ollama_client.answer("Question", sources)
+    assert ollama_client.answer("Question", sources) == {"answer": None, "sources": []}
     evidence = json.loads(payloads[1]["messages"][-1]["content"])["passages"]
     assert [entry["id"] for entry in evidence] == [1, 2, 3]

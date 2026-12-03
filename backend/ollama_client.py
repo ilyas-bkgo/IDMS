@@ -3,7 +3,7 @@
 import json
 import math
 import os
-from unicodedata import name
+from unicodedata import category, name, normalize
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -59,6 +59,20 @@ def embed(texts: list[str]) -> list[list[float]]:
 def is_arabic(text: str) -> bool:
     letters = [character for character in text if character.isalpha()]
     return sum(name(character, "").startswith("ARABIC ") for character in letters) > len(letters) / 2
+
+
+QUOTE_TRANSLATION = str.maketrans({
+    "‘": "'", "’": "'", "‚": "'", "‛": "'", "ʼ": "'", "‹": "'", "›": "'",
+    "“": '"', "”": '"', "„": '"', "‟": '"', "«": '"', "»": '"',
+})
+
+
+def normalize_quote(text: str) -> str:
+    text = normalize("NFKC", text).translate(QUOTE_TRANSLATION)
+    text = "".join("-" if category(char) == "Pd" or char == "−" else char for char in text)
+    text = " ".join(text.casefold().split())
+    punctuation = {char for char in text if category(char).startswith("P")}
+    return text.strip(" " + "".join(punctuation))
 
 
 def answer(question: str, sources: list[dict]) -> dict:
@@ -145,14 +159,18 @@ def answer(question: str, sources: list[dict]) -> dict:
         if not isinstance(text, str) or not isinstance(citations, list):
             raise ValueError("Invalid answer fields")
         verified = {}
+        normalized_passages = [normalize_quote(source["text"]) for source in sources[:available_sources]]
         for citation in citations:
-            index, quote = citation["id"], citation["quote"]
+            if not isinstance(citation, dict):
+                continue
+            index, quote = citation.get("id"), citation.get("quote")
             if type(index) is not int or not 1 <= index <= available_sources or not isinstance(quote, str):
-                raise ValueError("Invalid citation fields")
+                continue
             source = sources[index - 1]
             quote = " ".join(quote.split())
-            if not quote or quote not in " ".join(source["text"].split()):
-                return {"answer": None, "sources": []}
+            normalized_quote = normalize_quote(quote)
+            if not normalized_quote or normalized_quote not in normalized_passages[index - 1]:
+                continue
             verified.setdefault((index, quote), source | {"quote": quote})
     except (KeyError, TypeError, ValueError) as error:
         raise ModelError("Ollama returned an answer with invalid source data.") from error
