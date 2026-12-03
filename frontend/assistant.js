@@ -74,6 +74,7 @@ export function askDocumentButton(doc) {
 export function clearAnswer() {
   el("answer").hidden = true;
   el("no-answer").hidden = true;
+  el("unverified-answer").hidden = true;
   el("answer-text").textContent = "";
   el("answer-citations").replaceChildren();
   el("answer-copy-status").textContent = "";
@@ -171,17 +172,20 @@ export function bindAssistant() {
       // POST /api/search → backend/main.py: search(). Return matching passages.
       // POST /api/ask → backend/main.py: ask(). Return an answer with sources when available.
       const result = await send(`/api/${mode}`, "POST", { question, ...target });
+      const fallback = mode === "ask" && Boolean(result.fallback_passages?.length);
       el("query-status").textContent = "";
       if (mode === "ask") {
         el("answer-text").textContent = result.answer ?? "";
         el("answer").hidden = !result.answer;
-        el("no-answer").hidden = Boolean(result.answer);
-        reveal(el("answer"), el("no-answer"));
+        el("no-answer").hidden = Boolean(result.answer) || fallback;
+        el("unverified-answer").hidden = !fallback;
+        reveal(el("answer"), el("no-answer"), el("unverified-answer"));
       } else if (!result.sources.length) {
         el("query-status").textContent = t("There are no indexed passages for this selection.");
       }
-      result.sources.forEach((source, index) => appendSource(source, index, mode));
-      if (result.sources.length) reveal(...el("results").children);
+      const sources = fallback ? result.fallback_passages : result.sources;
+      sources.forEach((source, index) => appendSource(source, index, fallback ? "search" : mode));
+      if (sources.length) reveal(...el("results").children);
     } catch (error) {
       report(error, "query-status");
     } finally {

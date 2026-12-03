@@ -294,6 +294,17 @@ def search(query: Query, user: SignedInUser):
     return {"sources": retrieve(query, user)}
 
 
+def answer_from_passages(query, user, passages, ranked=None):
+    result = ollama_client.answer(query.question, passages, report_unverified=True)
+    if result.pop("verification_failed", False):
+        # Search can rank weak matches even when the model found no supporting
+        # passage. Only offer results after an attempted citation failed.
+        matches = retrieve(query, user) if ranked is None else ranked
+        if matches:
+            result["fallback_passages"] = matches
+    return result
+
+
 @app.post("/api/ask")
 def ask(query: Query, user: SignedInUser):
     name = audit_query("ask", query, user)
@@ -322,8 +333,8 @@ def ask(query: Query, user: SignedInUser):
         # order. Questions spanning pages can need evidence outside the top hits.
         passages = storage.short_document_passages(document_id, user)
         if passages:
-            return ollama_client.answer(query.question, passages)
+            return answer_from_passages(query, user, passages)
     sources = retrieve(query, user)
     if not sources:
         return {"answer": None, "sources": []}
-    return ollama_client.answer(query.question, model_evidence(sources))
+    return answer_from_passages(query, user, model_evidence(sources), ranked=sources)

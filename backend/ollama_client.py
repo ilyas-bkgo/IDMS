@@ -75,7 +75,7 @@ def normalize_quote(text: str) -> str:
     return text.strip(" " + "".join(punctuation))
 
 
-def answer(question: str, sources: list[dict]) -> dict:
+def answer(question: str, sources: list[dict], *, report_unverified: bool = False) -> dict:
     # Source IDs are assigned by the app. The model chooses which ones support
     # its answer and the app resolves them back to real files and pages.
     evidence = [{"id": index, "text": source["text"]} for index, source in enumerate(sources, 1)]
@@ -176,7 +176,10 @@ def answer(question: str, sources: list[dict]) -> dict:
         raise ModelError("Ollama returned an answer with invalid source data.") from error
 
     if not verified or not text.strip():
-        return {"answer": None, "sources": []}
+        result = {"answer": None, "sources": []}
+        if report_unverified and citations:
+            result["verification_failed"] = True
+        return result
     cited = list(verified.values())
     if question_in_arabic and all(is_arabic(source["text"]) for source in cited):
         # Keep Arabic legal wording when the evidence is already in Arabic.
