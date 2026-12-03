@@ -39,12 +39,12 @@ Une couche OCR arabe peut paraître correcte dans le lecteur PDF alors que l’e
 
 La citation de la page attendue ne garantit pas l’exactitude de la réponse. Le test sur la devise montre la nécessité de vérifier le contenu de la page. Les résultats portent sur les éditions et pages citées.
 
-## Séquence à filmer pour la soutenance
+## Déroulé pour la soutenance
 
-1. Montrer le statut prêt de `DEMO-Constitution-AR-page-7-scan.pdf` et la présence d’une page OCR.
-2. Dans la version française de la loi n° 53-95, poser la question sur les contrats commerciaux. Ouvrir la citation de la page 5 et montrer le passage de l’article 5.
-3. Dans le scan arabe, poser **ما لون علم المملكة حسب الفصل الرابع؟**. Ouvrir la page 1 citée et montrer qu’elle correspond à la page 7 du PDF officiel.
-4. Pour illustrer le refus, poser la question sur Neptune avec la loi n° 53-95 sélectionnée. Présenter aussi les résultats d’accès avant et après affectation du compte fictif. Le compte utilisé pour ces essais est désormais désactivé.
+1. Juste avant le passage, poser la question française une fois pour précharger les modèles locaux et vérifier la réponse et sa citation. Garder l’application ouverte et préparer le [GIF de secours sur le contrat fictif](../demo/idms-demo.gif). Le temps d’attente y a été raccourci. Si la répétition renvoie une réponse vide, montrer la recherche de passages en direct, puis utiliser le GIF pour présenter le parcours de vérification d’une citation.
+2. Commencer en français. Dans la loi n° 53-95, poser la question sur les contrats commerciaux, puis ouvrir la citation de la page 5 et montrer le passage de l’article 5.
+3. Montrer le statut prêt de `DEMO-Constitution-AR-page-7-scan.pdf` et la présence d’une page OCR. Si le temps le permet, poser **ما لون علم المملكة حسب الفصل الرابع؟**, puis ouvrir la page 1 citée, qui correspond à la page 7 du PDF officiel. L’essai précédent sur le contrat fictif avait pris 70,54 s en arabe et 21,35 s en français. Réserver la génération en direct en arabe à la fin de la démo.
+4. Présenter les résultats d’accès avant et après affectation du compte fictif. Le compte utilisé lors des essais est désormais désactivé. Si une génération bloque le déroulé, basculer vers le GIF et commenter le passage de la réponse à sa page source.
 
 [Résultats des essais locaux du PFE](verification-locale.md)
 

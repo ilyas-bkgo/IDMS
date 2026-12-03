@@ -2,6 +2,8 @@
 
 See the [local PFE verification report](../docs/pfe/verification-locale.md) for the latest recorded check of the Docker setup, backup and restore, and model evaluation.
 
+The report also includes a [15-question legal page retrieval benchmark](../docs/pfe/verification-locale.md#recherche-sur-un-extrait-numérisé-de-la-constitution-marocaine) with the public Arabic PDF, reproduction commands, and all observed page ranks.
+
 After the [local setup](../README.md), generate a fictional two-page contract:
 
 ```bash
