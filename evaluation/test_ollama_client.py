@@ -109,6 +109,50 @@ def test_answer_abstains_when_quote_is_not_in_cited_passage(monkeypatch):
     assert ollama_client.answer("Quelle est la devise ?", sources) == {"answer": None, "sources": []}
 
 
+@pytest.mark.parametrize(("text", "expected"), [
+    ("« L’étude dʼAtlas. »", "l'étude d'atlas"),
+    ("“Échéance” et \"notification\"", 'échéance" et "notification'),
+    ("a‐b‑c‒d–e—f―g−h", "a-b-c-d-e-f-g-h"),
+    ("  PRÉAVIS\t DE\n ３７\u00a0jours.  ", "préavis de 37 jours"),
+    ("« … »", ""),
+])
+def test_normalize_quote(text, expected):
+    assert ollama_client.normalize_quote(text) == expected
+
+
+@pytest.mark.parametrize("quote", [
+    "Le préavis est de 73 jours.",
+    "Le preavis est de 37 jours.",
+    "Le délai obligatoire est de 37 jours.",
+    "« … »",
+])
+def test_answer_rejects_invented_or_empty_normalized_quote(monkeypatch, quote):
+    source = {"text": "Le préavis est de 37 jours.", "page": 2}
+    response = {"answer": "37 jours.", "citations": [{"id": 1, "quote": quote}]}
+    mock_http(monkeypatch, lambda request: {"message": {"content": json.dumps(response)}})
+    assert ollama_client.answer("Quel délai ?", [source]) == {"answer": None, "sources": []}
+
+
+def test_answer_keeps_only_valid_citations_when_another_quote_fails(monkeypatch):
+    notice = {"text": "Pour résilier le contrat, le préavis d’usage est de 37 jours.", "page": 2}
+    delivery = {"text": "Notification écrite — envoyée après signature.", "page": 3}
+    notice_quote = "Le préavis d'usage est de 37 jours."
+    delivery_quote = "Notification écrite - envoyée après signature."
+    response = {
+        "answer": "37 jours, par notification écrite.",
+        "citations": [
+            {"id": 1, "quote": notice_quote},
+            {"id": 2, "quote": "Notification verbale."},
+            {"id": 2, "quote": delivery_quote},
+        ],
+    }
+    mock_http(monkeypatch, lambda request: {"message": {"content": json.dumps(response)}})
+    assert ollama_client.answer("Quel délai et quelle forme ?", [notice, delivery]) == {
+        "answer": response["answer"],
+        "sources": [notice | {"quote": notice_quote}, delivery | {"quote": delivery_quote}],
+    }
+
+
 def test_retry_limits_context_and_rejects_citation_to_omitted_passage(monkeypatch):
     sources = [{"text": f"Article {number}", "page": number} for number in range(1, 5)]
     payloads = []
