@@ -4,15 +4,9 @@ A local document library for a small law firm, built as a PFE project. Users can
 
 ## Interface
 
-Screenshots use a temporary workspace with fictional case files.
+[Watch the 26-second IDMS walkthrough (MP4)](docs/demo/idms-demo.mp4)
 
-| Sign-in | Dossier workspace |
-| --- | --- |
-| ![French sign-in screen](docs/screenshots/sign-in.png) | ![Dossier workspace with a document list](docs/screenshots/dossiers.png) |
-
-| AI panel with an Arabic answer | Arabic settings in dark mode |
-| --- | --- |
-| ![Arabic answer with a page citation in the AI panel](docs/screenshots/assistant.png) | ![Right-to-left Arabic settings in dark mode](docs/screenshots/settings-arabic.png) |
+The recording uses a fictional contract. It shows signing in, opening a dossier, asking the assistant about the contract, and following the citation to page 2. The wait for the answer was shortened in the video.
 
 ### Interface preferences
 
