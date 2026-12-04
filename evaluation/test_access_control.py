@@ -83,6 +83,8 @@ def library(monkeypatch, tmp_path, password_hash):
 
             def fake_ollama(endpoint, payload):
                 assert endpoint == "chat", "The tests use fake embeddings and Q&A."
+                if "intent" in payload["format"]["properties"]:
+                    return {"message": {"content": '{"intent":"other","language":"en"}'}}
                 evidence = json.loads(payload["messages"][-1]["content"])["passages"]
                 sent["evidence"].append([passage["text"] for passage in evidence])
                 return {"message": {"content": json.dumps({

@@ -1,10 +1,16 @@
 """Dossier counts come from authorized assignments without calling Ollama."""
 
+import os
+
 from sqlalchemy import select
 
+import library_overview
+import ollama_client
 import storage
-from models import Department, Document, Dossier, DossierMember, User
+from models import AuditLog, Department, Document, Dossier, DossierMember, User
 from test_access_control import library, password_hash
+
+LIVE_OLLAMA_REQUEST = ollama_client.request
 
 
 def test_assignment_count_respects_roster_scope_and_counts_unique_active_employees(library):
@@ -58,6 +64,16 @@ def test_dossier_questions_share_the_workspace_access_rules(library):
         return response.json()["answer"]
 
     assert ask(employee, "Quels dossiers puis-je consulter ?") == "• CNT-001 — Dossier fictif"
+    assert ask(employee, "est ce que je suis affecter a un dossier pour travailler ?") == (
+        "Vos dossiers affectés\n• CNT-001 — Dossier fictif"
+    )
+    assert ask(employee, "Which cases am I assigned to?") == (
+        "Your dossier assignments\n• CNT-001 — Dossier fictif"
+    )
+    assert ask(employee, "ما هي الملفات المسندة إليّ؟") == (
+        "الملفات المسندة إليك\n• CNT-001 — Dossier fictif"
+    )
+    assert ask(admin, "Am I assigned to any dossiers?") == "You have no dossier assignments."
     assert ask(employee, "Combien de documents contient le dossier CNT-001 ?") == "Documents accessibles dans CNT-001 : 1."
     assert ask(employee, "Combien de documents contient le dossier CNT-002 ?") == ask(
         employee, "Combien de documents contient le dossier CNT-999 ?",
@@ -90,3 +106,51 @@ def test_dossier_pdf_access_answer_and_named_sharing_follow_dossier_rules(librar
     sharing = f'/api/admin/documents/{docs["restricted"]}/access'
     assert admin.get(sharing).status_code == 409
     assert admin.put(f'{sharing}/{users["alice"]}').status_code == 409
+
+
+def test_flexible_personal_work_questions(library, monkeypatch):
+    docs, users, sign_in, _ = library
+    with storage.database() as db:
+        department_id = db.scalar(select(Department.id).where(Department.name == "Sales"))
+        for reference, member in (("WORK-1", "alice"), ("WORK-2", "peer")):
+            dossier = Dossier(reference=reference, title="Dossier fictif",
+                              department_id=department_id, created_by=users["admin"])
+            db.add(dossier)
+            db.flush()
+            db.add(DossierMember(dossier_id=dossier.id, user_id=users[member]))
+            db.add(AuditLog(action="dossier_member_add", dossier_id=dossier.id,
+                            detail=f"member_id={users[member]}"))
+            if member == "alice":
+                db.get(Document, docs["sales"]).dossier_id = dossier.id
+
+    examples = {
+        "did i have anything affected today for me to work on": (
+            "today", "en", "Dossiers assigned to you today: 1.",
+        ),
+        "combien de dosiers jai à traiter ?": (
+            "count", "fr", "Dossiers auxquels vous êtes affecté : 1.",
+        ),
+        "شنو تعيّن ليا اليوم؟": (
+            "today", "ar", "عدد الملفات المسندة إليك اليوم: 1.",
+        ),
+        "شحال من دوصي عندي؟": (
+            "count", "ar", "عدد الملفات المسندة إليك: 1.",
+        ),
+        "كم عدد الوثائق التي علي العمل عليها؟": (
+            "documents", "ar", "عدد الوثائق المتاحة لك في ملفاتك المفتوحة: 1.",
+        ),
+    }
+    if os.getenv("IDMS_TEST_LIVE_OLLAMA"):
+        monkeypatch.setattr(ollama_client, "request", LIVE_OLLAMA_REQUEST)
+    else:
+        monkeypatch.setattr(library_overview, "_classify_personal_work", lambda question: examples[question][:2])
+
+    client = sign_in("alice")
+    for question, (_, _, expected) in examples.items():
+        response = client.post("/api/ask", json={"question": question})
+        assert response.status_code == 200, question
+        result = response.json()
+        answer = result["answer"] or ""
+        assert answer.startswith(expected), (question, result)
+        assert "WORK-2" not in answer
+        assert result["sources"] == []

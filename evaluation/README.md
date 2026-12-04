@@ -1,5 +1,23 @@
 # PFE demo and release checks
 
+## Personal work questions
+
+In **Interroger l’IA**, select **Tous les documents accessibles** and try these with a demo account that has one open dossier, assigned today, with one accessible PDF.
+
+| Question | Expected result |
+| --- | --- |
+| did i have anything affected today for me to work on | One dossier assigned today, with its reference and title |
+| combien de dosiers jai à traiter ? | One assigned dossier |
+| شنو تعيّن ليا اليوم؟ | One dossier assigned today, answered in Arabic |
+| شحال من دوصي عندي؟ | One assigned dossier, answered in Arabic |
+| كم عدد الوثائق التي علي العمل عليها؟ | One accessible document in open assigned dossiers, with an explanation about document tasks |
+
+With Ollama and PostgreSQL running, run the same examples through the authenticated API using fictional data in an isolated test database.
+
+```bash
+IDMS_TEST_LIVE_OLLAMA=1 backend/.venv/bin/python -m pytest -q evaluation/test_dossier_answers.py -k flexible
+```
+
 See the [local PFE verification report](../docs/pfe/verification-locale.md) for the latest recorded check of the Docker setup, backup and restore, and model evaluation.
 
 The report also includes a [15-question legal page retrieval benchmark](../docs/pfe/verification-locale.md#recherche-sur-un-extrait-numérisé-de-la-constitution-marocaine) with the public Arabic PDF, reproduction commands, and all observed page ranks.

@@ -164,9 +164,10 @@ def add_member(dossier_id: int, user_id: int, user: SignedInUser) -> Response:
         dossier = require_manageable_dossier(db, dossier_id, user)
         if db.scalar(select(User.id).where(User.id == user_id, eligible_dossier_member(dossier, user))) is None:
             raise HTTPException(404, "Eligible user not found.")
-        db.execute(insert(DossierMember).values(dossier_id=dossier_id, user_id=user_id)
-                   .on_conflict_do_nothing(index_elements=[DossierMember.dossier_id, DossierMember.user_id]))
-        audit.record(db, "dossier_member_add", user_id=user.id, dossier_id=dossier_id, detail=f"member_id={user_id}")
+        added = db.scalar(insert(DossierMember).values(dossier_id=dossier_id, user_id=user_id)
+                          .on_conflict_do_nothing().returning(DossierMember.user_id))
+        if added is not None:
+            audit.record(db, "dossier_member_add", user_id=user.id, dossier_id=dossier_id, detail=f"member_id={user_id}")
     return Response(status_code=204)
 
 
@@ -174,8 +175,9 @@ def add_member(dossier_id: int, user_id: int, user: SignedInUser) -> Response:
 def remove_member(dossier_id: int, user_id: int, user: SignedInUser) -> Response:
     with database() as db:
         require_manageable_dossier(db, dossier_id, user)
-        db.execute(delete(DossierMember).where(
+        removed = db.scalar(delete(DossierMember).where(
             DossierMember.dossier_id == dossier_id, DossierMember.user_id == user_id,
-        ))
-        audit.record(db, "dossier_member_remove", user_id=user.id, dossier_id=dossier_id, detail=f"member_id={user_id}")
+        ).returning(DossierMember.user_id))
+        if removed is not None:
+            audit.record(db, "dossier_member_remove", user_id=user.id, dossier_id=dossier_id, detail=f"member_id={user_id}")
     return Response(status_code=204)

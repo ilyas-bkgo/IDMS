@@ -48,6 +48,7 @@ def test_audit_records_document_dossier_and_session_actions(library, monkeypatch
     dossier_id = dossier["id"]
     member_path = f'/api/dossiers/{dossier_id}/members/{users["alice"]}'
     assert admin.put(member_path).status_code == 204
+    assert admin.put(member_path).status_code == 204
 
     monkeypatch.setattr("main.extract_passages", lambda path, **_options: (1, [], [(1, "Private passage fixture")]))
     upload = admin.post("/api/documents", params={"dossier_id": dossier_id}, files={
@@ -63,6 +64,7 @@ def test_audit_records_document_dossier_and_session_actions(library, monkeypatch
         assert employee.post(f"/api/{action}", json={"question": question, "document_id": docs["finance"]}).status_code == 404
 
     assert admin.patch(f"{path}/confidentiality", json={"confidentiality": "company"}).status_code == 204
+    assert admin.delete(member_path).status_code == 204
     assert admin.delete(member_path).status_code == 204
     assert employee.get(f"{path}/pdf").status_code == 404
     assert admin.delete(path).status_code == 204
