@@ -4,11 +4,11 @@ A local document library for a small law firm, built as a PFE project. Users can
 
 ## Interface
 
-![IDMS tour showing the Library, Dossiers, Library Assistant, Administration, and the theme switch in Settings](docs/demo/idms-demo.gif)
+![IDMS tour showing light and dark sign-in, the document library, a dossier, assistant history, and a PDF citation](docs/demo/idms-demo.gif)
 
-[Watch the 52-second IDMS tour (MP4)](docs/demo/idms-demo.mp4)
+[Watch the 40-second IDMS tour (MP4)](docs/demo/idms-demo.mp4)
 
-The tour uses fictional documents and accounts and a simulated assistant response. It shows document filtering, dossier members, side-by-side PDF previews, a citation opening its source page, and the admin activity log. In Settings, the tour switches from dark to light mode and expands the sidebar.
+The tour uses fictional accounts and documents. It shows the redesigned sign-in screen, document search, dossier membership, assistant history, and a citation opening page 2 of the fictional contract. The answer comes from local Ollama. Its waiting time is shortened in the recording. The tour ends with the administration and settings views.
 
 ### Interface preferences
 
