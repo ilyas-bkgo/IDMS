@@ -10,6 +10,7 @@ import { state } from "./state.js";
 import { el, report, reveal } from "./ui.js";
 
 export function showView(id, fromPointer = false) {
+  const enteringAssistant = id === "ask-view" && el("ask-view").hidden;
   closePreview();
   if (id !== "dossiers-view" && !el("dossier-assistant").hidden) closeAssistant();
   if (id === "ask-view") {
@@ -27,9 +28,11 @@ export function showView(id, fromPointer = false) {
   el("settings-view").hidden = id !== "settings-view";
   if (id === "settings-view") el("workspace-settings").setAttribute("aria-current", "page");
   else el("workspace-settings").removeAttribute("aria-current");
-  reveal(...el(id).querySelectorAll(
+  const entrance = Array.from(el(id).querySelectorAll(
     ":scope > .page-heading, :scope > .panel, #dossier-list-panel, .settings-card, .admin-grid > .panel",
   ));
+  if (enteringAssistant) entrance.push(el("assistant-page").querySelector(".assistant-main"));
+  reveal(...entrance);
   for (const button of el("navigation").querySelectorAll("button")) {
     if (button.dataset.view === id) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");

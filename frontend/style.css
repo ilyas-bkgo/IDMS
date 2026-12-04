@@ -754,6 +754,15 @@ button.dossier-item[aria-pressed="true"] {
     grid-template-columns: minmax(0, var(--history-track, var(--history-width))) minmax(0, 1fr);
     column-gap: var(--history-gutter, var(--assistant-gap));
   }
+  #app[data-sidebar="compact"] #ask-view {
+    --history-width: clamp(196px, 16vw, 228px);
+    --assistant-gap: clamp(18px, 2.4vw, 36px);
+  }
+  #app[data-sidebar="compact"] #assistant-page { width: 100%; }
+  #app[data-sidebar="compact"] #assistant-page .assistant-main {
+    inline-size: min(100%, 980px);
+    justify-self: center;
+  }
 }
 @media (min-width: 721px) {
   #ask-view:has(.assistant-turn) { height: max(420px, calc(100dvh - 44px)); }
@@ -1644,6 +1653,9 @@ button, .file-menu summary { touch-action: manipulation; }
 .history-actions { display: flex; gap: 5px; }
 .history-actions button { margin: 0; }
 #new-chat { flex: 1; justify-content: start; padding-inline: 7px; text-align: start; font-size: .82rem; }
+@media (width >= 900px) {
+  #app[data-sidebar="compact"] #assistant-page #new-chat { white-space: nowrap; }
+}
 #chat-history-search {
   margin-block: 12px 4px;
   padding: 6px 8px;
