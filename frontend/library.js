@@ -2,7 +2,7 @@
 
 import { openAccessPanel } from "./admin.js";
 import { api, send } from "./api.js";
-import { askDocumentButton, clearAnswer, renderScopes, setQueryButtons } from "./assistant.js";
+import { askDocumentButton, refreshActiveChat, renderScopes, setQueryButtons } from "./assistant.js";
 import { enableFilePreview, refreshDossiers, renderDossiers } from "./dossiers.js";
 import { locale, t, translateIndexingError } from "./i18n.js";
 import { closePreview, pdfLink, updatePreviewSelection } from "./pdf-preview.js";
@@ -217,13 +217,9 @@ export async function changeDocument(doc, button, method, suffix = "", body) {
     // The optional ocr_language=ara asks the backend to OCR every page in Arabic.
     // PATCH /api/documents/{id}/confidentiality → backend/main.py: update_confidentiality().
     await send(`/api/documents/${doc.id}${suffix}`, method, body);
-    el("submitted-question").hidden = true;
-    el("submitted-question").textContent = "";
-    clearAnswer();
-    el("results").replaceChildren();
-    el("submitted-scope").hidden = true;
     await refreshLibrary();
     if (doc.dossier_id) await refreshDossiers();
+    await refreshActiveChat();
     const message = { DELETE: "PDF deleted.", POST: "Re-indexing started.", PATCH: "Confidentiality updated." };
     el(statusId).textContent = t(message[method]);
   } catch (error) {

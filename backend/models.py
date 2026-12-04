@@ -1,9 +1,11 @@
 """PostgreSQL schema for documents, passages, and access control."""
 
 from datetime import datetime
+from uuid import UUID
 
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, String, Text, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Existing EmbeddingGemma vectors have 768 components.
@@ -148,3 +150,17 @@ class LoginThrottle(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     failures: Mapped[int] = mapped_column(Integer)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssistantTurn(Base):
+    __tablename__ = "assistant_turns"
+    __table_args__ = (Index("ix_assistant_turns_owner_chat_id", "user_id", "chat_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    chat_id: Mapped[UUID]
+    question: Mapped[str] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(String(6))
+    scope: Mapped[str] = mapped_column(Text)
+    result: Mapped[dict] = mapped_column(JSONB)
+    access: Mapped[dict] = mapped_column(JSONB)

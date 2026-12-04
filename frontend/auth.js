@@ -2,7 +2,7 @@
 
 import { resetPasswordForm } from "./account.js";
 import { api, send } from "./api.js";
-import { clearAnswer, closeAssistant } from "./assistant.js";
+import { resetAssistant, closeAssistant } from "./assistant.js";
 import { locale, t } from "./i18n.js";
 import { refreshDepartments, refreshLibrary } from "./library.js";
 import { closePreview } from "./pdf-preview.js";
@@ -37,12 +37,8 @@ export function clearSession(message = "") {
   el("access-user").replaceChildren();
   state.user = null;
   state.departments = [];
-  for (const id of ["app", "account", "startup", "answer", "submitted-question"]) el(id).hidden = true;
-  el("submitted-question").textContent = "";
-  el("assistant-start").hidden = false;
-  el("submitted-scope").hidden = true;
-  el("submitted-scope").textContent = "";
-  for (const id of ["documents", "users", "departments", "results"]) el(id).replaceChildren();
+  for (const id of ["app", "account", "startup"]) el(id).hidden = true;
+  for (const id of ["documents", "users", "departments"]) el(id).replaceChildren();
   for (const id of ["query", "upload", "login", "register", "department"]) el(id).reset();
   resetPasswordForm();
   el("force-password").hidden = true;
@@ -63,7 +59,7 @@ export function clearSession(message = "") {
   state.accountSessions = [];
   el("active-sessions").replaceChildren();
   el("revoke-other-sessions").disabled = true;
-  clearAnswer();
+  resetAssistant();
   el("account-name").textContent = "";
   for (const id of ["profile-name", "profile-email", "profile-role", "profile-departments"]) el(id).textContent = "";
   el("account-avatar").textContent = "";

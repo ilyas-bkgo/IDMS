@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import and_, false, or_, select, true
 
-from models import Document, DossierMember, RestrictedAccess, UserDepartment
+from models import Dossier, Document, DossierMember, RestrictedAccess, UserDepartment
 
 if TYPE_CHECKING:
     from auth import CurrentUser
@@ -60,3 +60,7 @@ def can_manage_department(user: CurrentUser, department_id):
     if user.role == "manager":
         return department_member(user, department_id)
     return false()
+
+
+def accessible_dossiers(user: CurrentUser):
+    return or_(can_manage_department(user, Dossier.department_id), dossier_member(user, Dossier.id))

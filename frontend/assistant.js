@@ -1,12 +1,71 @@
 // Open the assistant, submit search or Q&A requests, and render sources.
 
-import { send } from "./api.js";
-import { t } from "./i18n.js";
+import { api, send } from "./api.js";
+import { locale, t } from "./i18n.js";
 import { pdfLink, previewLink } from "./pdf-preview.js";
 import { state } from "./state.js";
 import { el, icon, node, report, reveal, setButtonBusy } from "./ui.js";
 
 let assistantTrigger;
+let chatId = "";
+let busy = false;
+
+const suggestions = [
+  "Which dossiers am I assigned to?",
+  "Was anything assigned to me today?",
+  "How many documents do I have to work on?",
+  "What are the main clauses? Cite the relevant pages.",
+];
+
+function renderSuggestions() {
+  const list = el("suggested-questions");
+  const options = locale === "ar" || state.user?.role === "employee" ? suggestions : [
+    ...suggestions, "How many employees are assigned to at least one dossier?",
+  ];
+  list.replaceChildren(...options.map((question, index) => {
+    const button = node("button", t(question), "secondary");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      el("query").elements["query-mode"].value = "ask";
+      if (index !== 3) el("scope").value = "";
+      el("question").value = t(question);
+      el("question").focus();
+    });
+    return button;
+  }));
+  list.hidden = Boolean(el("assistant-turns").childElementCount) ||
+    el("query").elements["query-mode"].value === "search";
+}
+
+export async function refreshChats() {
+  const chats = await api("/api/assistant/chats");
+  el("chat-history").replaceChildren(new Option(t("Conversation history"), ""), ...chats.map(
+    chat => new Option(chat.title, chat.id),
+  ));
+  el("chat-history").value = chatId;
+}
+
+export async function refreshActiveChat(restoreScope = true) {
+  if (busy || !chatId) return;
+  await loadChat(chatId, restoreScope);
+}
+
+export function resetAssistant() {
+  chatId = "";
+  busy = false;
+  el("chat-history").replaceChildren(new Option(t("Conversation history"), ""));
+  clearTranscript();
+  setButtonBusy(el("send-query"), false);
+  setQueryButtons();
+}
+
+function clearTranscript() {
+  el("assistant-turns").replaceChildren();
+  el("assistant-start").hidden = false;
+  el("query-loading").hidden = true;
+  el("query-status").textContent = "";
+  renderSuggestions();
+}
 
 function openAssistant(trigger, inDossier = false) {
   assistantTrigger = trigger;
@@ -18,6 +77,7 @@ function openAssistant(trigger, inDossier = false) {
   inline.hidden = !inDossier;
   el("open-assistant").setAttribute("aria-expanded", String(!inDossier));
   reveal(panel);
+  refreshChats().then(() => refreshActiveChat(false)).catch(error => report(error, "query-status"));
   el("question").focus();
 }
 
@@ -30,8 +90,10 @@ export function closeAssistant(returnFocus = false) {
   assistantTrigger = null;
 }
 
-export function setQueryButtons(busy = false) {
-  el("send-query").disabled = busy || !el("query-loading").hidden || !state.user;
+export function setQueryButtons() {
+  el("send-query").disabled = busy || !state.user;
+  el("new-chat").disabled = busy;
+  el("chat-history").disabled = busy;
 }
 
 export function renderScopes() {
@@ -52,6 +114,7 @@ export function renderScopes() {
     scope.append(group);
   }
   if (Array.from(scope.options).some(option => option.value === selected)) scope.value = selected;
+  renderSuggestions();
 }
 
 export function openScopedAssistant(scope, trigger) {
@@ -71,16 +134,86 @@ export function askDocumentButton(doc) {
   return ask;
 }
 
-export function clearAnswer() {
-  el("answer").hidden = true;
-  el("no-answer").hidden = true;
-  el("unverified-answer").hidden = true;
-  el("answer-text").textContent = "";
-  el("answer-citations").replaceChildren();
-  el("answer-copy-status").textContent = "";
+function appendTurn({ question, scope }) {
+  const fragment = el("assistant-turn-template").content.cloneNode(true);
+  const turn = fragment.firstElementChild;
+  for (const element of turn.querySelectorAll("[id]")) {
+    element.dataset.part = element.id;
+    element.removeAttribute("id");
+  }
+  const part = name => turn.querySelector(`[data-part="${name}"]`);
+  for (const element of turn.querySelectorAll("h3, button, [data-part='no-answer'] p, [data-part='unverified-answer']")) {
+    element.textContent = t(element.textContent.trim());
+  }
+  for (const element of turn.querySelectorAll("[aria-label]")) {
+    element.setAttribute("aria-label", t(element.getAttribute("aria-label")));
+  }
+  const scopeLabel = Array.from(el("scope").options).find(option => option.value === scope);
+  part("submitted-scope").textContent = scopeLabel?.textContent ?? t("Previous selection");
+  part("submitted-scope").hidden = false;
+  part("submitted-question").textContent = question;
+  part("submitted-question").hidden = false;
+  part("copy-answer").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(part("answer-text").textContent);
+      part("answer-copy-status").textContent = t("Copied.");
+    } catch {
+      part("answer-copy-status").textContent = t("Could not copy the answer.");
+    }
+  });
+  el("assistant-start").hidden = true;
+  el("assistant-turns").append(turn);
+  return part;
 }
 
-function appendSource(source, index, mode) {
+function renderResult(part, result, mode) {
+  if (!result) {
+    part("turn-status").textContent = t("This saved reply is unavailable with your current access.");
+    return;
+  }
+  const fallback = mode === "ask" && Boolean(result.fallback_passages?.length);
+  if (mode === "ask") {
+    part("answer-text").textContent = result.answer ?? "";
+    part("answer").hidden = !result.answer;
+    part("no-answer").hidden = Boolean(result.answer) || fallback;
+    part("unverified-answer").hidden = !fallback;
+  } else if (!result.sources.length) {
+    part("turn-status").textContent = t("There are no indexed passages for this selection.");
+  }
+  const sources = fallback ? result.fallback_passages : result.sources;
+  sources.forEach((source, index) => appendSource(part, source, index, fallback ? "search" : mode));
+}
+
+async function loadChat(id, restoreScope = true) {
+  const version = state.sessionVersion;
+  busy = true;
+  setQueryButtons();
+  el("query-status").textContent = t("Loading conversation…");
+  try {
+    // GET /api/assistant/chats/{id} → assistant_history.read_chat().
+    const turns = await api(`/api/assistant/chats/${id}`);
+    clearTranscript();
+    chatId = id;
+    el("chat-history").value = id;
+    if (restoreScope) {
+      el("scope").value = turns.at(-1).scope;
+      if (el("scope").selectedIndex < 0) el("scope").value = "";
+    }
+    for (const turn of turns) renderResult(appendTurn(turn), turn.result, turn.mode);
+    renderSuggestions();
+    el("assistant-output").scrollTop = el("assistant-output").scrollHeight;
+  } catch (error) {
+    report(error, "query-status");
+    el("chat-history").value = chatId;
+  } finally {
+    if (state.sessionVersion === version) {
+      busy = false;
+      setQueryButtons();
+    }
+  }
+}
+
+function appendSource(part, source, index, mode) {
   const card = node("article");
   const evidence = source.quote ?? source.text;
   const target = { id: source.document_id, name: source.name, page: source.page, excerpt: evidence };
@@ -96,9 +229,9 @@ function appendSource(source, index, mode) {
   excerpt.dir = "auto";
   link.append(excerpt);
   card.append(link);
-  el("results").append(card);
+  part("results").append(card);
 
-  if (mode === "ask" && !el("answer").hidden) {
+  if (mode === "ask" && !part("answer").hidden) {
     const item = node("li");
     const citation = previewLink(
       pdfLink(source.document_id, "", source.page), { ...target, citation: index + 1 },
@@ -108,7 +241,7 @@ function appendSource(source, index, mode) {
       node("span", t("Page {page}", { page: source.page })));
     citation.setAttribute("aria-label", t("Open {name}, page {page}", { name: source.name, page: source.page }));
     item.append(citation);
-    el("answer-citations").append(item);
+    part("answer-citations").append(item);
   }
 }
 
@@ -125,14 +258,19 @@ export function bindAssistant() {
     });
   }
 
-  el("copy-answer").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(el("answer-text").textContent);
-      el("answer-copy-status").textContent = t("Copied.");
-    } catch {
-      el("answer-copy-status").textContent = t("Could not copy the answer.");
-    }
+  el("new-chat").addEventListener("click", () => {
+    chatId = "";
+    el("chat-history").value = "";
+    el("question").value = "";
+    clearTranscript();
+    el("question").focus();
   });
+  el("chat-history").addEventListener("change", event => {
+    if (event.target.value) loadChat(event.target.value);
+    else el("new-chat").click();
+  });
+  el("query").addEventListener("change", renderSuggestions);
+  renderSuggestions();
 
   el("question").addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
@@ -142,56 +280,45 @@ export function bindAssistant() {
 
   el("query").addEventListener("submit", async event => {
     event.preventDefault();
+    if (busy || !state.user) return;
     const question = el("question").value.trim();
     if (!question) {
       el("query-status").textContent = t("Enter a question or search phrase.");
       return;
     }
-    const mode = new FormData(el("query")).get("query-mode");
-    const scope = el("scope");
-    const selection = scope.value;
-    const target = selection.startsWith("dossier:")
-      ? { dossier_id: Number(selection.slice("dossier:".length)) }
-      : { document_id: selection || null };
-    el("submitted-scope").textContent = scope.selectedOptions[0]?.textContent || "";
-    el("submitted-scope").hidden = false;
-    el("assistant-start").hidden = true;
-    el("submitted-question").textContent = question;
-    el("submitted-question").hidden = false;
+    const version = state.sessionVersion;
+    const mode = el("query").elements["query-mode"].value;
+    const scope = el("scope").value;
+    const target = scope.startsWith("dossier:")
+      ? { dossier_id: Number(scope.slice("dossier:".length)) }
+      : { document_id: scope || null };
+    const part = appendTurn({ question, scope });
     el("question").value = "";
-    reveal(el("submitted-question"));
-    setQueryButtons(true);
+    renderSuggestions();
+    busy = true;
+    setQueryButtons();
     const submitter = el("send-query");
     setButtonBusy(submitter, true);
     el("query-loading").hidden = false;
-    el("results").replaceChildren();
-    clearAnswer();
-    el("assistant-output").scrollTop = 0;
     el("query-status").textContent = mode === "ask" ? t("Retrieving passages and asking the local model…") : t("Ranking passages…");
+    el("assistant-output").scrollTop = el("assistant-output").scrollHeight;
     try {
-      // POST /api/search → backend/main.py: search(). Return matching passages.
-      // POST /api/ask → backend/main.py: ask(). Return an answer with sources when available.
-      const result = await send(`/api/${mode}`, "POST", { question, ...target });
-      const fallback = mode === "ask" && Boolean(result.fallback_passages?.length);
+      // POST /api/search or /api/ask → backend/main.py. Save the completed turn.
+      const result = await send(`/api/${mode}`, "POST", { question, ...target, chat_id: chatId || "new" });
+      chatId = result.chat_id;
+      renderResult(part, result, mode);
       el("query-status").textContent = "";
-      if (mode === "ask") {
-        el("answer-text").textContent = result.answer ?? "";
-        el("answer").hidden = !result.answer;
-        el("no-answer").hidden = Boolean(result.answer) || fallback;
-        el("unverified-answer").hidden = !fallback;
-        reveal(el("answer"), el("no-answer"), el("unverified-answer"));
-      } else if (!result.sources.length) {
-        el("query-status").textContent = t("There are no indexed passages for this selection.");
-      }
-      const sources = fallback ? result.fallback_passages : result.sources;
-      sources.forEach((source, index) => appendSource(source, index, fallback ? "search" : mode));
-      if (sources.length) reveal(...el("results").children);
+      await refreshChats();
     } catch (error) {
-      report(error, "query-status");
+      if (error.name !== "AbortError") part("turn-status").textContent = t(error.message);
+      if (state.sessionVersion === version) el("query-status").textContent = "";
     } finally {
-      el("query-loading").hidden = true;
-      setButtonBusy(submitter, false);
-      setQueryButtons();
+      if (state.sessionVersion === version) {
+        busy = false;
+        el("query-loading").hidden = true;
+        setButtonBusy(submitter, false);
+        setQueryButtons();
+      }
     }
   });
 }

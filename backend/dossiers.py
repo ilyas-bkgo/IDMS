@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 import audit
 from auth import CurrentUser, require_user
 from models import AuditLog, Department, Document, Dossier, DossierMember, User, UserDepartment
-from permissions import can_manage_department, dossier_member, is_admin, visible_documents
+from permissions import accessible_dossiers, can_manage_department, dossier_member, is_admin, visible_documents
 from storage import can_upload_to, database
 
 router = APIRouter(prefix="/api/dossiers")
@@ -53,12 +53,9 @@ def dossier_upload_department(dossier_id: int, user: CurrentUser) -> int:
 
 def require_visible_dossier(dossier_id: int, user: CurrentUser) -> None:
     with database() as db:
-        if db.scalar(select(Dossier.id).where(Dossier.id == dossier_id, dossier_access(user))) is None:
+        if db.scalar(select(Dossier.id).where(Dossier.id == dossier_id, accessible_dossiers(user))) is None:
             raise HTTPException(404, "Dossier not found.")
 
-
-def dossier_access(user: CurrentUser):
-    return or_(can_manage_department(user, Dossier.department_id), dossier_member(user, Dossier.id))
 
 
 class DossierSummary(DossierRecord):
@@ -97,7 +94,7 @@ def list_dossiers(user: SignedInUser) -> list[DossierSummary]:
     ).scalar_subquery()
     statement = (
         select(Dossier, Department.name, manage, documents, func.greatest(Dossier.created_at, uploads, activity))
-        .join(Department).where(dossier_access(user))
+        .join(Department).where(accessible_dossiers(user))
         .order_by(Dossier.reference, Dossier.id)
     )
     with database() as db:

@@ -18,6 +18,8 @@ from pypdf.errors import PyPdfError
 import ollama_client
 import storage
 from admin import router as admin_router
+from assistant_history import capture_access, save_turn
+from assistant_history import router as assistant_history_router
 from auth import CurrentUser, require_user
 from auth import router as auth_router
 from documents import DocumentError, extract_passages, render_preview_page
@@ -56,6 +58,7 @@ app = FastAPIOffline(
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(dossier_router)
+app.include_router(assistant_history_router)
 app.mount("/static", FrontendFiles(directory=FRONTEND), name="static")
 
 
@@ -80,6 +83,7 @@ def redirect_redoc():
 
 class Query(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    chat_id: UUID | Literal["new"] | None = None
     document_id: UUID | None = None
     dossier_id: int | None = None
 
@@ -292,7 +296,11 @@ def audit_query(action: str, query: Query, user: CurrentUser):
 @app.post("/api/search")
 def search(query: Query, user: SignedInUser):
     audit_query("search", query, user)
-    return {"sources": retrieve(query, user)}
+    access = capture_access(query.chat_id, user) if query.chat_id else None
+    result = {"sources": retrieve(query, user)}
+    if access is not None:
+        return save_turn(query, user, "search", result, access)
+    return result
 
 
 def answer_from_passages(query, user, passages, ranked=None):
@@ -309,6 +317,14 @@ def answer_from_passages(query, user, passages, ranked=None):
 @app.post("/api/ask")
 def ask(query: Query, user: SignedInUser):
     name = audit_query("ask", query, user)
+    access = capture_access(query.chat_id, user) if query.chat_id else None
+    result = answer_query(query, user, name)
+    if access is not None:
+        return save_turn(query, user, "ask", result, access)
+    return result
+
+
+def answer_query(query: Query, user: CurrentUser, name):
     if query.document_id is None and query.dossier_id is None:
         result = overview(query.question, None, user)
         if result is not None:

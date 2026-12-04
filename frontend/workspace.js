@@ -2,7 +2,7 @@
 
 import { refreshAccountSessions } from "./account.js";
 import { refreshUsers } from "./admin.js";
-import { closeAssistant } from "./assistant.js";
+import { closeAssistant, refreshActiveChat, refreshChats } from "./assistant.js";
 import { refreshDossiers } from "./dossiers.js";
 import { refreshDepartments, refreshLibrary } from "./library.js";
 import { closePreview } from "./pdf-preview.js";
@@ -74,6 +74,10 @@ export function bindWorkspace() {
       else {
         await refreshLibrary();
         if (view === "dossiers-view") await refreshDossiers();
+        if (view === "ask-view") {
+          await refreshChats();
+          await refreshActiveChat();
+        }
       }
     } catch (error) {
       report(error, "app-status");
