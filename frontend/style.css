@@ -732,25 +732,59 @@ button.dossier-item[aria-pressed="true"] {
   flex-direction: column;
   min-height: calc(100dvh - 36px);
 }
-#ask-view > .page-heading { text-align: center; padding-block-start: clamp(12px, 4vh, 46px); }
-#assistant-page { width: min(100%, 1120px); margin-inline: auto; }
+#assistant-page {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+  width: min(100%, 1120px);
+  margin-inline: auto;
+}
 .assistant-main { min-inline-size: 0; }
-#assistant-page #assistant-content { min-block-size: 0; }
-#assistant-page #assistant-content:has(.assistant-turn) .assistant-main,
+.assistant-welcome { display: none; }
+#assistant-page .assistant-welcome {
+  display: block;
+  text-align: center;
+  margin-block-end: 18px;
+}
+#assistant-page #assistant-content {
+  display: grid;
+  flex: 1;
+  min-block-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+#assistant-page .assistant-main,
 #assistant-drawer .assistant-main {
   display: flex;
   flex-direction: column;
   min-block-size: 0;
+}
+#assistant-page .assistant-main {
+  position: relative;
+  inline-size: min(100%, 920px);
+  justify-self: center;
+}
+#assistant-page #assistant-content:not(:has(.assistant-turn)) .assistant-main {
+  justify-content: center;
+  padding-block: 24px;
+}
+#assistant-page #assistant-content:not(:has(.assistant-turn)) #toggle-chat-history {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+}
+@media (width < 900px) {
+  #assistant-page #assistant-content:not(:has(.assistant-turn)) .assistant-main { padding-block: 50px; }
+}
+@media (width >= 900px) {
+  #assistant-page #assistant-content.history-collapsed:not(:has(.assistant-turn)) .assistant-main { padding-block: 50px; }
 }
 #assistant-page #assistant-content:has(.assistant-turn) #assistant-output { flex: 1; }
 #assistant-page #assistant-output:has(.assistant-turn, #query-status:not(:empty)) { margin-block-end: 14px; }
 #assistant-page #assistant-content:has(.assistant-turn) textarea,
 #assistant-drawer textarea { min-height: 64px; max-height: 22dvh; }
 @media (width >= 900px) {
-  #ask-view > .page-heading { margin-inline-start: calc(var(--history-width) + var(--assistant-gap)); }
   #assistant-page #assistant-content {
     display: grid;
-    min-block-size: 65dvh;
     grid-template-columns: minmax(0, var(--history-track, var(--history-width))) minmax(0, 1fr);
     column-gap: var(--history-gutter, var(--assistant-gap));
   }
@@ -766,8 +800,6 @@ button.dossier-item[aria-pressed="true"] {
 }
 @media (min-width: 721px) {
   #ask-view:has(.assistant-turn) { height: max(420px, calc(100dvh - 44px)); }
-  #ask-view:has(.assistant-turn) #assistant-page,
-  #ask-view:has(.assistant-turn) #assistant-content { flex: 1; height: 100%; min-height: 0; }
   #ask-view:has(.assistant-turn) #assistant-output {
     min-height: 0;
     overflow-y: auto;
@@ -1368,7 +1400,6 @@ button, .file-menu summary { touch-action: manipulation; }
 
 
 .page-heading h1 { width: fit-content; }
-#ask-view > .page-heading h1 { margin-inline: auto; }
 #library-panel { container-type: inline-size; }
 @container (width < 760px) {
   #library-panel .table-scroll { overflow: visible; }
@@ -1739,7 +1770,6 @@ button, .file-menu summary { touch-action: manipulation; }
   #assistant-page :is(#toggle-chat-history, #close-chat-history) { display: none; }
   #assistant-page #collapse-chat-history { display: inline-flex; flex: none; }
   #assistant-page .history-collapsed #toggle-chat-history { display: inline-flex; }
-  #ask-view:has(.history-collapsed) > .page-heading { margin-inline-start: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
   #assistant-history {
@@ -1749,9 +1779,8 @@ button, .file-menu summary { touch-action: manipulation; }
     transition-delay: 0s;
   }
   @media (width >= 900px) {
-    #assistant-page #assistant-content,
-    #ask-view > .page-heading {
-      transition: grid-template-columns 230ms ease, column-gap 230ms ease, margin-inline-start 230ms ease;
+    #assistant-page #assistant-content {
+      transition: grid-template-columns 230ms ease, column-gap 230ms ease;
     }
     #assistant-page #assistant-history {
       transition: opacity 160ms ease 60ms, visibility 0s;
