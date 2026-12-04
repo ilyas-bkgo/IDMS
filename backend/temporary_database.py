@@ -9,6 +9,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import NullPool
 
 from db_config import database_url
@@ -21,8 +22,15 @@ def temporary_database() -> Iterator[URL]:
     admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT", poolclass=NullPool)
     name = admin.dialect.identifier_preparer.quote_identifier(url.database)
     try:
-        with admin.connect() as connection:
-            connection.exec_driver_sql(f"CREATE DATABASE {name}")
+        try:
+            with admin.connect() as connection:
+                connection.exec_driver_sql(f"CREATE DATABASE {name}")
+        except OperationalError:
+            # Driver tracebacks can include connection arguments with the password.
+            raise RuntimeError(
+                f"Could not create an isolated test database on {url.host}:{url.port}. "
+                "Check that PostgreSQL is reachable and the test database credentials are valid."
+            ) from None
         try:
             config = Config(str(Path(__file__).with_name("alembic.ini")))
             config.attributes["database_url"] = url
