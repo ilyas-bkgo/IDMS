@@ -385,7 +385,8 @@ dialog button.danger:enabled:hover { background: var(--danger-hover); border-col
   button:enabled:active { translate: none; scale: none; }
 }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.page-heading h1.pointer-focused:focus { outline: none; }
+.page-heading h1[tabindex="-1"]:focus { outline: none; }
+.page-heading h1.keyboard-focus:focus { outline: 3px solid var(--focus); outline-offset: 3px; }
 .actions { flex-wrap: wrap; }
 ul { padding: 0; list-style: none; margin: 10px 0 0; }
 li, article { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
@@ -745,6 +746,22 @@ button.dossier-item[aria-pressed="true"] {
   display: block;
   text-align: center;
   margin-block-end: 18px;
+}
+#assistant-page #assistant-greeting {
+  display: grid;
+  margin-inline: auto;
+  font-size: clamp(1.65rem, 3.2vw, 2.55rem);
+  font-weight: 750;
+  line-height: 1.18;
+  text-align: start;
+}
+#assistant-greeting::before {
+  content: attr(data-greeting);
+  visibility: hidden;
+}
+#assistant-greeting::before, #assistant-greeting-text { grid-area: 1 / 1; }
+#assistant-page #assistant-content:has(.assistant-turn) #assistant-greeting {
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
 }
 #assistant-page #assistant-content {
   display: grid;
@@ -1684,9 +1701,6 @@ button, .file-menu summary { touch-action: manipulation; }
 .history-actions { display: flex; gap: 5px; }
 .history-actions button { margin: 0; }
 #new-chat { flex: 1; justify-content: start; padding-inline: 7px; text-align: start; font-size: .82rem; }
-@media (width >= 900px) {
-  #app[data-sidebar="compact"] #assistant-page #new-chat { white-space: nowrap; }
-}
 #chat-history-search {
   margin-block: 12px 4px;
   padding: 6px 8px;
@@ -1857,3 +1871,20 @@ button, .file-menu summary { touch-action: manipulation; }
 .turn-feedback select { width: auto; }
 .turn-feedback button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--focus); }
 [data-part="answer-citations"] .citation { max-inline-size: 100%; overflow-wrap: anywhere; }
+
+
+#assistant-content :is(.assistant-composer textarea, [data-part="answer-text"], [data-part="submitted-question"]) {
+  font-size: 1.2rem;
+  font-weight: 500;
+  line-height: 1.55;
+}
+#assistant-content :is(#new-chat, .assistant-mode span, #scope, #send-query, #question-suggestions summary) {
+  font-size: .94rem;
+  font-weight: 600;
+}
+#assistant-content :is(#chat-history-search, .assistant-starter span, #extra-assistant-questions button) {
+  font-size: .9rem;
+  font-weight: 500;
+}
+#assistant-content .assistant-starter strong { font-size: 1.05rem; font-weight: 700; }
+#assistant-content .history-group h3 { font-size: .83rem; }

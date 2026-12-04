@@ -2,14 +2,14 @@
 
 import { refreshAccountSessions } from "./account.js";
 import { refreshUsers } from "./admin.js";
-import { closeAssistant, refreshActiveChat, refreshChats } from "./assistant.js";
+import { closeAssistant, refreshActiveChat, refreshChats, showAssistantGreeting } from "./assistant.js";
 import { refreshDossiers } from "./dossiers.js";
 import { refreshDepartments, refreshLibrary } from "./library.js";
 import { closePreview } from "./pdf-preview.js";
 import { state } from "./state.js";
 import { el, report, reveal } from "./ui.js";
 
-export function showView(id, fromPointer = false) {
+export function showView(id, fromKeyboard = false) {
   const enteringAssistant = id === "ask-view" && el("ask-view").hidden;
   closePreview();
   if (id !== "dossiers-view" && !el("dossier-assistant").hidden) closeAssistant();
@@ -31,7 +31,10 @@ export function showView(id, fromPointer = false) {
   const entrance = Array.from(el(id).querySelectorAll(
     ":scope > .page-heading, :scope > .panel, #dossier-list-panel, .settings-card, .admin-grid > .panel",
   ));
-  if (enteringAssistant) entrance.push(el("assistant-page").querySelector(".assistant-main"));
+  if (enteringAssistant) {
+    showAssistantGreeting();
+    entrance.push(el("assistant-page").querySelector(".assistant-main"));
+  }
   reveal(...entrance);
   for (const button of el("navigation").querySelectorAll("button")) {
     if (button.dataset.view === id) button.setAttribute("aria-current", "page");
@@ -39,7 +42,7 @@ export function showView(id, fromPointer = false) {
   }
   const heading = el(id).querySelector("h1");
   heading.tabIndex = -1;
-  heading.classList.toggle("pointer-focused", fromPointer);
+  heading.classList.toggle("keyboard-focus", fromKeyboard);
   heading.focus();
 }
 
@@ -74,7 +77,7 @@ export function bindWorkspace() {
 
 
   el("workspace-settings").addEventListener("click", async event => {
-    showView("settings-view", event.detail > 0);
+    showView("settings-view", event.detail === 0);
     try {
       await refreshAccountSessions();
     } catch (error) {
@@ -85,7 +88,7 @@ export function bindWorkspace() {
   el("navigation").addEventListener("click", async event => {
     const view = event.target.closest("button[data-view]")?.dataset.view;
     if (!view || !state.user || (view === "admin-view" && state.user.role !== "admin")) return;
-    showView(view, event.detail > 0);
+    showView(view, event.detail === 0);
     try {
       await refreshDepartments();
       if (view === "admin-view") await refreshUsers();

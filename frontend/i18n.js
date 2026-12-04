@@ -1,5 +1,5 @@
 const french = {
-  "Ask about your dossiers or documents. Answers drawn from PDFs cite their source pages.": "Posez une question sur vos dossiers ou vos documents. Les réponses tirées de PDF incluent les pages sources.",
+  "How can I help you today!": "Comment puis-je vous aider aujourd’hui ?",
   "Collapse conversation history": "Réduire l’historique des conversations",
   "Dossier count": "Nombre de dossiers",
   "Weekend assignments": "Affectations du week-end",
@@ -335,7 +335,7 @@ const french = {
 };
 
 const arabic = {
-  "Ask about your dossiers or documents. Answers drawn from PDFs cite their source pages.": "اسأل عن ملفات القضايا أو المستندات. تُرفق الإجابات المستندة إلى ملفات PDF بصفحات مصادرها.",
+  "How can I help you today!": "كيف يمكنني مساعدتك اليوم؟",
   "Collapse conversation history": "طي سجل المحادثات",
   "Dossier count": "عدد ملفات القضايا",
   "Weekend assignments": "تكليفات نهاية الأسبوع",
