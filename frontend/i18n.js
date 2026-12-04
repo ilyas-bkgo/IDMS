@@ -1,4 +1,9 @@
 const french = {
+  "Close conversation history": "Fermer l’historique des conversations",
+  "Today’s assignments": "Affectations du jour",
+  "My dossiers": "Mes dossiers",
+  "Review clauses": "Examiner les clauses",
+  "More questions": "Autres questions",
   "Give me a brief of my assignments this weekend.": "Faites-moi un point sur mes affectations du week-end.",
   "Give me a quick summary of my work today.": "Faites-moi un résumé rapide de mon travail aujourd’hui.",
   "Original PDF": "PDF original",
@@ -303,6 +308,11 @@ const french = {
 };
 
 const arabic = {
+  "Close conversation history": "أغلق سجل المحادثات",
+  "Today’s assignments": "تكليفات اليوم",
+  "My dossiers": "ملفاتي",
+  "Review clauses": "مراجعة البنود",
+  "More questions": "المزيد من الأسئلة",
   "Give me a brief of my assignments this weekend.": "أعطني موجزًا عن الملفات المسندة إليّ في عطلة نهاية الأسبوع.",
   "Give me a quick summary of my work today.": "أعطني ملخصًا سريعًا لعملي اليوم.",
   "Original PDF": "ملف PDF الأصلي",

@@ -28,7 +28,7 @@ export function showView(id, fromPointer = false) {
   if (id === "settings-view") el("workspace-settings").setAttribute("aria-current", "page");
   else el("workspace-settings").removeAttribute("aria-current");
   reveal(...el(id).querySelectorAll(
-    ":scope > .page-heading, :scope > .panel, #dossier-list-panel, #assistant-page, .settings-card, .admin-grid > .panel",
+    ":scope > .page-heading, :scope > .panel, #dossier-list-panel, .settings-card, .admin-grid > .panel",
   ));
   for (const button of el("navigation").querySelectorAll("button")) {
     if (button.dataset.view === id) button.setAttribute("aria-current", "page");

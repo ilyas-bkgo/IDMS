@@ -207,14 +207,17 @@
         <div class="page-heading"><h1>Ask AI</h1><p class="muted">Find passages or ask a question with page citations.</p></div>
         <div id="assistant-page">
           <div id="assistant-content">
-            <div class="assistant-history">
-              <button id="new-chat" class="secondary" type="button" data-icon="plus">New conversation</button>
-              <select id="chat-history" aria-label="Conversation history">
-                <option value="">Conversation history</option>
-              </select>
-            </div>
+            <aside id="assistant-history" aria-label="Conversation history">
+              <div class="history-actions">
+                <button id="new-chat" class="secondary" type="button" data-icon="plus">New conversation</button>
+                <button id="close-chat-history" class="secondary icon-button" type="button" data-icon="close" aria-label="Close conversation history"></button>
+              </div>
+              <nav id="chat-history" aria-label="Conversation history"></nav>
+            </aside>
+            <div class="assistant-main">
+              <button id="toggle-chat-history" class="secondary" type="button" data-icon="sidebar" aria-expanded="false" aria-controls="assistant-history">Conversation history</button>
             <div id="assistant-output">
-              <p id="assistant-start" class="assistant-start">Choose a scope, then ask a question or find a passage. Open a citation to verify its source.</p>
+              <p id="assistant-start" class="visually-hidden">Choose a scope, then ask a question or find a passage. Open a citation to verify its source.</p>
               <div id="assistant-turns"></div>
               <p id="query-status" class="status" role="status"></p>
               <div id="query-loading" class="skeleton-list" aria-hidden="true" hidden><i></i><i></i><i></i></div>
@@ -242,26 +245,31 @@
               </template>
             </div>
             <form id="query" class="assistant-composer">
-              <fieldset class="assistant-mode" aria-describedby="query-mode-hint">
-                <legend class="visually-hidden">Response mode</legend>
-                <label><input class="visually-hidden" name="query-mode" type="radio" value="ask" checked><span>Ask a question</span></label>
-                <label><input class="visually-hidden" name="query-mode" type="radio" value="search"><span>Find passages</span></label>
-              </fieldset>
-              <p id="query-mode-hint" class="muted">Ask gives a written answer with sources. Find shows matching passages only.</p>
-              <details id="question-suggestions" open>
-                <summary>Suggested questions</summary>
-                <div id="suggested-questions"></div>
-              </details>
               <label class="visually-hidden" for="question">Question or search phrase</label>
               <textarea id="question" dir="auto" rows="3" maxlength="500" placeholder="Ask about your documents…" required></textarea>
               <div class="assistant-actions">
+                <fieldset class="assistant-mode" aria-describedby="query-mode-hint">
+                  <legend class="visually-hidden">Response mode</legend>
+                  <label><input class="visually-hidden" name="query-mode" type="radio" value="ask" checked><span>Ask a question</span></label>
+                  <label><input class="visually-hidden" name="query-mode" type="radio" value="search"><span>Find passages</span></label>
+                </fieldset>
+                <p id="query-mode-hint" class="visually-hidden">Ask gives a written answer with sources. Find shows matching passages only.</p>
                 <div class="assistant-scope">
-                  <label for="scope">Search in</label>
+                  <label class="visually-hidden" for="scope">Search in</label>
                   <select id="scope"><option value="">All visible documents</option></select>
                 </div>
                 <button id="send-query" type="submit" data-icon="send" disabled>Send</button>
               </div>
             </form>
+            <details id="question-suggestions" open>
+              <summary>Suggested questions</summary>
+              <div id="suggested-questions"></div>
+              <details id="more-assistant-questions">
+                <summary>More questions</summary>
+                <div id="extra-assistant-questions"></div>
+              </details>
+            </details>
+            </div>
           </div>
         </div>
       </section>

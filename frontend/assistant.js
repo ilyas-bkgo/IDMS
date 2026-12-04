@@ -11,39 +11,69 @@ let chatId = "";
 let busy = false;
 
 const suggestions = [
-  "Which dossiers am I assigned to?",
-  "Was anything assigned to me today?",
+  { title: "Today’s assignments", icon: "check", question: "Was anything assigned to me today?" },
+  { title: "My dossiers", icon: "folder", question: "Which dossiers am I assigned to?" },
+  { title: "Review clauses", icon: "library", question: "What are the main clauses? Cite the relevant pages.", keepScope: true },
+];
+const extraQuestions = [
   "How many documents do I have to work on?",
-  "What are the main clauses? Cite the relevant pages.",
   "Give me a brief of my assignments this weekend.",
   "Give me a quick summary of my work today.",
 ];
 
 function renderSuggestions() {
-  const list = el("suggested-questions");
-  const options = locale === "ar" || state.user?.role === "employee" ? suggestions : [
-    ...suggestions, "How many employees are assigned to at least one dossier?",
+  function fillQuestion(question, keepScope = false) {
+    el("query").elements["query-mode"].value = "ask";
+    if (!keepScope) el("scope").value = "";
+    el("question").value = t(question);
+    el("question").focus();
+  }
+
+  el("suggested-questions").replaceChildren(...suggestions.map(({ title, icon: symbol, question, keepScope }) => {
+    const button = node("button", null, "secondary assistant-starter");
+    button.type = "button";
+    button.append(icon(symbol), node("strong", t(title)), node("span", t(question)));
+    button.addEventListener("click", () => fillQuestion(question, keepScope));
+    return button;
+  }));
+  const options = locale === "ar" || state.user?.role === "employee" ? extraQuestions : [
+    ...extraQuestions, "How many employees are assigned to at least one dossier?",
   ];
-  list.replaceChildren(...options.map((question, index) => {
+  el("extra-assistant-questions").replaceChildren(...options.map(question => {
     const button = node("button", t(question), "secondary");
     button.type = "button";
-    button.addEventListener("click", () => {
-      el("query").elements["query-mode"].value = "ask";
-      if (index !== 3) el("scope").value = "";
-      el("question").value = t(question);
-      el("question").focus();
-    });
+    button.addEventListener("click", () => fillQuestion(question));
     return button;
   }));
   el("question-suggestions").hidden = el("query").elements["query-mode"].value === "search";
 }
 
+function closeHistory(returnFocus = false) {
+  const toggle = el("toggle-chat-history");
+  if (toggle.getAttribute("aria-expanded") !== "true") return;
+  toggle.setAttribute("aria-expanded", "false");
+  if (returnFocus) toggle.focus();
+}
+
+function selectChatInHistory() {
+  for (const button of el("chat-history").children) {
+    if (button.dataset.chatId === chatId) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+  }
+}
+
 export async function refreshChats() {
   const chats = await api("/api/assistant/chats");
-  el("chat-history").replaceChildren(new Option(t("Conversation history"), ""), ...chats.map(
-    chat => new Option(chat.title, chat.id),
-  ));
-  el("chat-history").value = chatId;
+  el("chat-history").replaceChildren(...chats.map(chat => {
+    const button = node("button", chat.title, "secondary");
+    button.type = "button";
+    button.dir = "auto";
+    button.dataset.chatId = chat.id;
+    button.disabled = busy;
+    button.addEventListener("click", () => loadChat(chat.id));
+    return button;
+  }));
+  selectChatInHistory();
 }
 
 export async function refreshActiveChat(restoreScope = true) {
@@ -54,7 +84,8 @@ export async function refreshActiveChat(restoreScope = true) {
 export function resetAssistant() {
   chatId = "";
   busy = false;
-  el("chat-history").replaceChildren(new Option(t("Conversation history"), ""));
+  el("chat-history").replaceChildren();
+  closeHistory();
   clearTranscript();
   setButtonBusy(el("send-query"), false);
   setQueryButtons();
@@ -66,6 +97,7 @@ function clearTranscript() {
   el("query-loading").hidden = true;
   el("query-status").textContent = "";
   el("question-suggestions").open = true;
+  el("more-assistant-questions").open = false;
   renderSuggestions();
 }
 
@@ -84,6 +116,7 @@ function openAssistant(trigger, inDossier = false) {
 }
 
 export function closeAssistant(returnFocus = false) {
+  closeHistory();
   el("assistant-page").append(el("assistant-content"));
   el("assistant-drawer").hidden = true;
   el("dossier-assistant").hidden = true;
@@ -95,7 +128,7 @@ export function closeAssistant(returnFocus = false) {
 export function setQueryButtons() {
   el("send-query").disabled = busy || !state.user;
   el("new-chat").disabled = busy;
-  el("chat-history").disabled = busy;
+  for (const button of el("chat-history").children) button.disabled = busy;
 }
 
 export function renderScopes() {
@@ -196,7 +229,8 @@ async function loadChat(id, restoreScope = true) {
     const turns = await api(`/api/assistant/chats/${id}`);
     clearTranscript();
     chatId = id;
-    el("chat-history").value = id;
+    selectChatInHistory();
+    closeHistory(true);
     if (restoreScope) {
       el("scope").value = turns.at(-1).scope;
       if (el("scope").selectedIndex < 0) el("scope").value = "";
@@ -207,7 +241,7 @@ async function loadChat(id, restoreScope = true) {
     el("assistant-output").scrollTop = el("assistant-output").scrollHeight;
   } catch (error) {
     report(error, "query-status");
-    el("chat-history").value = chatId;
+    selectChatInHistory();
   } finally {
     if (state.sessionVersion === version) {
       busy = false;
@@ -261,18 +295,30 @@ export function bindAssistant() {
     });
   }
 
+  el("toggle-chat-history").addEventListener("click", event => {
+    const toggle = event.currentTarget;
+    const open = toggle.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", String(!open));
+    if (!open) el("new-chat").focus();
+  });
+  el("close-chat-history").addEventListener("click", () => closeHistory(true));
+  el("assistant-content").addEventListener("keydown", event => {
+    if (event.key === "Escape" && el("toggle-chat-history").getAttribute("aria-expanded") === "true") {
+      event.stopPropagation();
+      closeHistory(true);
+    }
+  });
   el("new-chat").addEventListener("click", () => {
     chatId = "";
-    el("chat-history").value = "";
+    selectChatInHistory();
+    closeHistory();
     el("question").value = "";
     clearTranscript();
     el("question").focus();
   });
-  el("chat-history").addEventListener("change", event => {
-    if (event.target.value) loadChat(event.target.value);
-    else el("new-chat").click();
+  el("query").addEventListener("change", event => {
+    if (event.target.name === "query-mode") renderSuggestions();
   });
-  el("query").addEventListener("change", renderSuggestions);
   renderSuggestions();
 
   el("question").addEventListener("keydown", event => {
