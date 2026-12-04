@@ -4,6 +4,7 @@ import { api, send } from "./api.js";
 import { locale, t } from "./i18n.js";
 import { pdfLink, previewLink } from "./pdf-preview.js";
 import { state } from "./state.js";
+import { openDossierFromChat } from "./workspace.js";
 import { el, icon, node, report, reveal, setButtonBusy } from "./ui.js";
 
 let assistantTrigger;
@@ -80,14 +81,42 @@ function searchable(text) {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase(locale);
 }
 
+function shortChatTitle(chat) {
+  if (chat.history_title) return t(chat.history_title);
+  const title = chat.title.replace(/\s+/g, " ").trim();
+  const plain = searchable(title);
+  if (/(affect|assign|تكليف|مسند).*(aujourd|today|اليوم)|(aujourd|today|اليوم).*(affect|assign|تكليف|مسند)/.test(plain)) {
+    return t("Today’s assignments");
+  }
+  if (/^(a quels dossiers suis je|a quels dossiers suis-je|which dossiers am i assigned|ما هي الملفات المسندة)/.test(plain)) {
+    return t("My dossiers");
+  }
+  return title.length <= 34 ? title : title.slice(0, 33).replace(/\s+\S*$/, "") + "…";
+}
+
+function chatTitles() {
+  const used = new Set();
+  const titles = new Map();
+  for (const chat of [...chats].sort((a, b) => (a.started_id ?? 0) - (b.started_id ?? 0))) {
+    const base = shortChatTitle(chat);
+    let title = base;
+    if (used.has(title) && chat.dossier_reference) title = `${base} · ${chat.dossier_reference}`;
+    for (let number = 2; used.has(title); number++) title = `${base} · ${number}`;
+    used.add(title);
+    titles.set(chat.id, title);
+  }
+  return titles;
+}
+
 export function renderChatHistory() {
   const history = el("chat-history");
   const filter = searchable(el("chat-history-search").value.trim());
   const today = historyDate.format(new Date());
   const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
+  const titles = chatTitles();
   const groups = { Today: [], Yesterday: [], Earlier: [] };
   for (const chat of chats) {
-    if (!searchable(`${chat.title} ${chat.dossier_reference ?? ""}`).includes(filter)) continue;
+    if (!searchable(`${chat.title} ${titles.get(chat.id)} ${chat.dossier_reference ?? ""}`).includes(filter)) continue;
     const day = chat.last_activity && historyDate.format(new Date(chat.last_activity));
     const group = day === today ? "Today" : day === yesterday ? "Yesterday" : "Earlier";
     groups[group].push(chat);
@@ -103,7 +132,7 @@ export function renderChatHistory() {
       button.type = "button";
       button.dataset.chatId = chat.id;
       button.disabled = busy;
-      const title = node("span", chat.title, "history-title");
+      const title = node("span", titles.get(chat.id), "history-title");
       title.dir = "auto";
       title.title = chat.title;
       button.append(title);
@@ -240,7 +269,7 @@ function appendTurn({ question, scope }) {
   part("submitted-question").hidden = false;
   part("copy-answer").addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(part("answer-text").textContent);
+      await navigator.clipboard.writeText(part("answer-text").dataset.copyText ?? part("answer-text").textContent);
       part("answer-copy-status").textContent = t("Copied.");
     } catch {
       part("answer-copy-status").textContent = t("Could not copy the answer.");
@@ -251,14 +280,121 @@ function appendTurn({ question, scope }) {
   return part;
 }
 
-function renderResult(part, result, mode) {
+function renderFeedback(part, turnId, previous) {
+  if (!turnId) return;
+  const container = part("turn-feedback");
+  const label = node("span", t("Was this helpful?"));
+  const up = node("button", "👍", "secondary");
+  const down = node("button", "👎", "secondary");
+  const reason = node("select");
+  reason.setAttribute("aria-label", t("Optional feedback reason"));
+  reason.append(new Option(t("Optional feedback reason"), ""));
+  for (const [value, key] of Object.entries({
+    missing_source: "Missing source", wrong_document: "Wrong document",
+    incorrect_answer: "Incorrect answer", other: "Other reason",
+  })) reason.append(new Option(t(key), value));
+  const status = node("small", "", "status");
+  status.setAttribute("role", "status");
+  const path = `/api/assistant/chats/${chatId}/turns/${turnId}/feedback`;
+  let feedback = previous;
+
+  function update() {
+    up.setAttribute("aria-pressed", String(feedback?.rating === "up"));
+    down.setAttribute("aria-pressed", String(feedback?.rating === "down"));
+    reason.hidden = feedback?.rating !== "down";
+    reason.value = feedback?.reason ?? "";
+  }
+
+  async function save(rating, detail = null) {
+    up.disabled = down.disabled = reason.disabled = true;
+    try {
+      feedback = await send(path, "PUT", { rating, reason: detail });
+      status.textContent = t("Feedback saved.");
+    } catch (error) {
+      if (error.name !== "AbortError") status.textContent = t(error.message);
+    } finally {
+      up.disabled = down.disabled = reason.disabled = false;
+      update();
+    }
+  }
+
+  for (const [button, rating, message] of [[up, "up", "Helpful answer"], [down, "down", "Unhelpful answer"]]) {
+    button.type = "button";
+    button.setAttribute("aria-label", t(message));
+    button.addEventListener("click", () => save(rating, rating === "down" ? feedback?.reason : null));
+  }
+  reason.addEventListener("change", () => save("down", reason.value || null));
+  update();
+  container.append(label, up, down, reason, status);
+}
+
+function renderDossierRecords(part, dossiers) {
+  const container = part("dossier-records");
+  container.append(node("h4", t("Source · IDMS dossier records")));
+  for (const dossier of dossiers) {
+    const row = node("div", null, "answer-dossier");
+    const link = node("a", `${dossier.reference} — ${dossier.title}`);
+    link.href = "#dossier-detail";
+    link.dir = "auto";
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      openDossierFromChat(dossier.id).catch(error => report(error, "dossier-status"));
+    });
+    row.append(link, node("small", t("Status · {status}", {
+      status: t(dossier.status === "closed" ? "Closed" : "Open"),
+    })));
+    container.append(row);
+  }
+}
+
+function renderFollowups(part, result) {
+  const source = result.sources[0];
+  const options = source ? [
+    ["Summarize this PDF and cite the pages.", source.document_id],
+    ["What dates or deadlines does this PDF mention?", source.document_id],
+  ] : [
+    ["Was anything assigned to me today?", ""],
+    ["Give me a brief of my assignments this weekend.", ""],
+    ["Which dossiers am I assigned to?", ""],
+  ];
+  const original = part("submitted-question").textContent;
+  for (const [question, documentId] of options.filter(([key]) => searchable(t(key)) !== searchable(original)).slice(0, 2)) {
+    const button = node("button", t(question), "secondary");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      if (el("send-query").disabled) return;
+      const form = el("query");
+      el("scope").value = documentId;
+      if (documentId && el("scope").selectedIndex < 0) {
+        el("scope").value = "";
+        el("query-status").textContent = t("Select an indexed PDF, then click Review clauses again.");
+        return;
+      }
+      form.elements["query-mode"].value = "ask";
+      el("question").value = t(question);
+      form.requestSubmit(el("send-query"));
+    });
+    part("turn-followups").append(button);
+  }
+}
+
+function renderResult(part, result, mode, turnId = result?.turn_id, feedback = null) {
   if (!result) {
     part("turn-status").textContent = t("This saved reply is unavailable with your current access.");
     return;
   }
   const fallback = mode === "ask" && Boolean(result.fallback_passages?.length);
   if (mode === "ask") {
-    part("answer-text").textContent = result.answer ?? "";
+    const answer = part("answer-text");
+    answer.dataset.copyText = result.answer ?? "";
+    answer.textContent = result.dossiers?.length
+      ? result.answer.split("\n").filter(line => !line.startsWith("• ")).join("\n")
+      : result.answer ?? "";
+    if (result.dossiers?.length) renderDossierRecords(part, result.dossiers);
+    part("pdf-sources-label").textContent = t("PDF sources");
+    part("pdf-sources-label").hidden = !result.answer || !result.sources.length;
+    renderFeedback(part, turnId, feedback);
+    if (result.answer) renderFollowups(part, result);
     part("answer").hidden = !result.answer;
     part("no-answer").hidden = Boolean(result.answer) || fallback;
     part("unverified-answer").hidden = !fallback;
@@ -285,7 +421,7 @@ async function loadChat(id, restoreScope = true) {
       el("scope").value = turns.at(-1).scope;
       if (el("scope").selectedIndex < 0) el("scope").value = "";
     }
-    for (const turn of turns) renderResult(appendTurn(turn), turn.result, turn.mode);
+    for (const turn of turns) renderResult(appendTurn(turn), turn.result, turn.mode, turn.turn_id, turn.feedback);
     el("question-suggestions").open = false;
     renderSuggestions();
     el("assistant-output").scrollTop = el("assistant-output").scrollHeight;
@@ -325,7 +461,7 @@ function appendSource(part, source, index, mode) {
     );
     citation.classList.add("badge", "citation");
     citation.append(node("span", String(index + 1), "citation-number"),
-      node("span", t("Page {page}", { page: source.page })));
+      node("bdi", `${source.name} · ${t("p. {page}", { page: source.page })}`));
     citation.setAttribute("aria-label", t("Open {name}, page {page}", { name: source.name, page: source.page }));
     item.append(citation);
     part("answer-citations").append(item);
@@ -345,7 +481,23 @@ export function bindAssistant() {
     });
   }
 
+  const desktopHistory = matchMedia("(width >= 900px)");
+  const assistant = el("assistant-content");
+  function setHistoryCollapsed(collapsed) {
+    assistant.classList.toggle("history-collapsed", collapsed);
+    localStorage.setItem("idms-history-collapsed", String(collapsed));
+  }
+  assistant.classList.toggle("history-collapsed", localStorage.getItem("idms-history-collapsed") === "true");
+  el("collapse-chat-history").addEventListener("click", () => {
+    setHistoryCollapsed(true);
+    el("toggle-chat-history").focus();
+  });
   el("toggle-chat-history").addEventListener("click", event => {
+    if (desktopHistory.matches && assistant.parentElement === el("assistant-page")) {
+      setHistoryCollapsed(false);
+      el("new-chat").focus();
+      return;
+    }
     const toggle = event.currentTarget;
     const open = toggle.getAttribute("aria-expanded") === "true";
     toggle.setAttribute("aria-expanded", String(!open));

@@ -204,12 +204,13 @@
           </form>
         </dialog>
       <section id="ask-view" hidden>
-        <div class="page-heading"><h1>Ask AI</h1><p class="muted">Find passages or ask a question with page citations.</p></div>
+        <div class="page-heading"><h1>Ask AI</h1><p class="muted">Ask about your dossiers or documents. Answers drawn from PDFs cite their source pages.</p></div>
         <div id="assistant-page">
           <div id="assistant-content">
             <aside id="assistant-history" aria-label="Conversation history">
               <div class="history-actions">
                 <button id="new-chat" class="secondary" type="button" data-icon="plus">New conversation</button>
+                <button id="collapse-chat-history" class="secondary icon-button" type="button" data-icon="sidebar" aria-label="Collapse conversation history"></button>
                 <button id="close-chat-history" class="secondary icon-button" type="button" data-icon="close" aria-label="Close conversation history"></button>
               </div>
               <input id="chat-history-search" type="search" aria-label="Search conversations" placeholder="Search conversations" autocomplete="off">
@@ -232,6 +233,8 @@
                   <button id="copy-answer" class="secondary" type="button">Copy</button>
                 </div>
                 <p id="answer-text" dir="auto"></p>
+                <div data-part="dossier-records" class="answer-dossiers"></div>
+                <h4 data-part="pdf-sources-label" class="answer-source-label" hidden></h4>
                 <ul id="answer-citations" aria-label="Citations"></ul>
                 <small id="answer-copy-status" class="status" role="status"></small>
               </section>
@@ -241,6 +244,8 @@
               </section>
               <p id="unverified-answer" class="status" role="status" hidden>No verifiable answer. Here are the most relevant passages.</p>
               <section id="results" aria-label="Source passages"></section>
+              <div data-part="turn-feedback" class="turn-feedback"></div>
+              <div data-part="turn-followups" class="turn-followups"></div>
               <p class="status" data-part="turn-status"></p>
               </div>
               </template>

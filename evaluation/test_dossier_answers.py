@@ -74,6 +74,11 @@ def test_dossier_questions_share_the_workspace_access_rules(library):
         "الملفات المسندة إليك\n• CNT-001 — Dossier fictif"
     )
     assert ask(admin, "Am I assigned to any dossiers?") == "You have no dossier assignments."
+    records = employee.post("/api/ask", json={"question": "Which cases am I assigned to?"}).json()
+    assert records["history_title"] == "My dossiers"
+    dossier, = records["dossiers"]
+    assert dossier["reference"] == "CNT-001" and dossier["status"] == "open"
+    assert records["sources"] == []
     assert ask(employee, "Combien de documents contient le dossier CNT-001 ?") == "Documents accessibles dans CNT-001 : 1."
     assert ask(employee, "Combien de documents contient le dossier CNT-002 ?") == ask(
         employee, "Combien de documents contient le dossier CNT-999 ?",

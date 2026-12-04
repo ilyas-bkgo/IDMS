@@ -1,9 +1,10 @@
 """Persist assistant turns and authorize replay against current access."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from auth import CurrentUser, require_user
@@ -13,6 +14,11 @@ from storage import database
 
 router = APIRouter(prefix="/api/assistant/chats")
 SignedInUser = Annotated[CurrentUser, Depends(require_user)]
+
+
+class TurnFeedback(BaseModel):
+    rating: Literal["up", "down"]
+    reason: Literal["missing_source", "wrong_document", "incorrect_answer", "other"] | None = None
 
 
 def _access(db, user):
@@ -41,11 +47,14 @@ def save_turn(query, user, mode, result, access):
     cited = {source["document_id"] for source in result.get("sources", []) + result.get("fallback_passages", [])}
     access["documents"] = sorted(set(access["documents"]) | cited)
     with database() as db:
-        db.add(AssistantTurn(
+        turn = AssistantTurn(
             user_id=user.id, chat_id=chat_id, question=query.question, mode=mode,
             scope=scope, result=result, access=access,
-        ))
-    return {**result, "chat_id": chat_id}
+        )
+        db.add(turn)
+        db.flush()
+        turn_id = turn.id
+    return {**result, "chat_id": chat_id, "turn_id": turn_id}
 
 
 @router.get("")
@@ -56,6 +65,12 @@ def list_chats(user: SignedInUser):
             func.first_value(AssistantTurn.question).over(
                 partition_by=AssistantTurn.chat_id, order_by=AssistantTurn.id,
             ).label("title"),
+            func.first_value(AssistantTurn.id).over(
+                partition_by=AssistantTurn.chat_id, order_by=AssistantTurn.id,
+            ).label("started_id"),
+            func.first_value(AssistantTurn.result["history_title"].astext).over(
+                partition_by=AssistantTurn.chat_id, order_by=AssistantTurn.id,
+            ).label("history_title"),
         )
         .where(AssistantTurn.user_id == user.id)
         .distinct(AssistantTurn.chat_id)
@@ -77,7 +92,8 @@ def list_chats(user: SignedInUser):
         references.update({str(UUID(identifier)): ref for identifier, ref in document_refs.items()})
         return [
             {"id": row.chat_id, "title": row.title, "last_activity": row.created_at,
-             "dossier_reference": references.get(row.scope)}
+             "dossier_reference": references.get(row.scope), "started_id": row.started_id,
+             "history_title": row.history_title}
             for row in rows
         ]
 
@@ -96,8 +112,25 @@ def read_chat(chat_id: UUID, user: SignedInUser):
         return [
             {
                 "question": turn.question, "mode": turn.mode, "scope": turn.scope,
+                "turn_id": turn.id, "feedback": turn.feedback,
                 "result": turn.result if all(current[key].issuperset(values)
                                              for key, values in turn.access.items()) else None,
             }
             for turn in turns
         ]
+
+
+@router.put("/{chat_id}/turns/{turn_id}/feedback")
+def rate_turn(chat_id: UUID, turn_id: int, feedback: TurnFeedback, user: SignedInUser):
+    with database() as db:
+        turn = db.scalar(select(AssistantTurn).where(
+            AssistantTurn.id == turn_id, AssistantTurn.chat_id == chat_id,
+            AssistantTurn.user_id == user.id, AssistantTurn.mode == "ask",
+        ).with_for_update())
+        if turn is None:
+            raise HTTPException(404, "Conversation not found.")
+        turn.feedback = {
+            "rating": feedback.rating,
+            "reason": feedback.reason if feedback.rating == "down" else None,
+        }
+        return turn.feedback

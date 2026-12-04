@@ -40,6 +40,21 @@ export function showView(id, fromPointer = false) {
   heading.focus();
 }
 
+export async function openDossierFromChat(id) {
+  showView("dossiers-view");
+  el("matter-search").value = "";
+  el("matter-status-filter").value = "";
+  state.selectedDossier = id;
+  state.selectedMatterTab = "documents";
+  await refreshDossiers();
+  if (state.selectedDossier !== id) {
+    el("dossier-status").textContent = t("Dossier not found.");
+    return;
+  }
+  el("dossiers-view").classList.add("show-matter-detail");
+  el("matter-title")?.focus();
+}
+
 export function bindWorkspace() {
   const workspace = el("app");
   const sidebarToggle = el("toggle-sidebar");

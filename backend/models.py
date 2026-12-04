@@ -165,3 +165,4 @@ class AssistantTurn(Base):
     result: Mapped[dict] = mapped_column(JSONB)
     access: Mapped[dict] = mapped_column(JSONB)
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=text("CURRENT_TIMESTAMP"))
+    feedback: Mapped[dict | None] = mapped_column(JSONB)

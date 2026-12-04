@@ -35,6 +35,16 @@ def test_history_replays_turns_only_for_their_owner_and_with_current_access(libr
     assert turns[0]["result"]["answer"] == first.json()["answer"]
     assert turns[1]["result"]["sources"][0]["document_id"] == docs["restricted"]
 
+    feedback = f"{path}/turns/{first.json()['turn_id']}/feedback"
+    assert peer.put(feedback, json={"rating": "down"}).status_code == 404
+    assert returning_alice.put(feedback, json={"rating": "down", "reason": "missing_source"}).json() == {
+        "rating": "down", "reason": "missing_source",
+    }
+    assert sign_in("alice").get(path).json()[0]["feedback"]["reason"] == "missing_source"
+    assert returning_alice.put(feedback, json={"rating": "up", "reason": "missing_source"}).json() == {
+        "rating": "up", "reason": None,
+    }
+
     with storage.database() as db:
         db.execute(delete(RestrictedAccess).where(RestrictedAccess.user_id == users["alice"]))
     assert [turn["result"] for turn in returning_alice.get(path).json()] == [None, None]

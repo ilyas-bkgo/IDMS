@@ -191,7 +191,8 @@ def _self_assignment_overview(question: str, user) -> dict | None:
             return None
 
     assigned = dossier_member(user, Dossier.id)
-    statement = select(Dossier.reference, Dossier.title).where(assigned)
+    statement = select(Dossier.id, Dossier.reference, Dossier.title, Dossier.status).where(assigned)
+    dossiers = []
     if intent in ("today", "weekend"):
         zone = ZoneInfo("Africa/Casablanca")
         day = datetime.now(zone).date()
@@ -231,7 +232,9 @@ def _self_assignment_overview(question: str, user) -> dict | None:
                 heading = WORK_BRIEF[language][0].format(
                     start=day.isoformat(), end=(end.date() - timedelta(days=1)).isoformat(), count=len(rows),
                 )
-            lines = [f"• {reference} — {title}" for reference, title in rows] if intent != "count" else []
+            if intent != "count":
+                dossiers = [dict(row._mapping) for row in rows]
+            lines = [f"• {dossier['reference']} — {dossier['title']}" for dossier in dossiers]
             if intent == "weekend" or (intent == "today" and briefing):
                 uploads = db.scalar(
                     select(func.count(Document.id)).join(Dossier).where(
@@ -242,7 +245,11 @@ def _self_assignment_overview(question: str, user) -> dict | None:
                 lines.append(WORK_BRIEF[language][1].format(count=uploads))
             answer = empty if intent == "list" and not lines else "\n".join([heading, *lines])
 
-    return {"answer": answer, "sources": []}
+    titles = {
+        "list": "My dossiers", "count": "Dossier count", "today": "Today’s assignments",
+        "weekend": "Weekend assignments", "documents": "Documents to review",
+    }
+    return {"answer": answer, "sources": [], "dossiers": dossiers, "history_title": titles[intent]}
 
 
 def _assignment_overview(question: str, user) -> dict | None:
