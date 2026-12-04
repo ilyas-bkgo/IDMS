@@ -1543,6 +1543,19 @@ button, .file-menu summary { touch-action: manipulation; }
   min-inline-size: 0;
 }
 .sidebar-brand-text { overflow-wrap: anywhere; }
+@media (width > 720px) and (prefers-reduced-motion: no-preference) {
+  #app { transition: grid-template-columns 240ms ease-in-out; }
+  .sidebar { overflow-x: hidden; }
+  #app:not([data-sidebar="compact"]) .sidebar :is(.sidebar-brand-text, .sidebar-label, .sidebar-link-label, #account-name) {
+    animation: sidebar-label-appear 160ms ease-out 80ms both;
+  }
+}
+
+@keyframes sidebar-label-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 #toggle-sidebar {
   flex: none;
   margin: 0;
