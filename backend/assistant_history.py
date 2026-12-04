@@ -4,10 +4,10 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from auth import CurrentUser, require_user
-from models import AssistantTurn, Dossier
+from models import AssistantTurn, Document, Dossier
 from permissions import accessible_dossiers, can_manage_department, visible_documents
 from storage import database
 
@@ -51,16 +51,34 @@ def save_turn(query, user, mode, result, access):
 @router.get("")
 def list_chats(user: SignedInUser):
     chats = (
-        select(AssistantTurn.chat_id, AssistantTurn.question, AssistantTurn.id)
+        select(
+            AssistantTurn.chat_id, AssistantTurn.id, AssistantTurn.scope, AssistantTurn.created_at,
+            func.first_value(AssistantTurn.question).over(
+                partition_by=AssistantTurn.chat_id, order_by=AssistantTurn.id,
+            ).label("title"),
+        )
         .where(AssistantTurn.user_id == user.id)
         .distinct(AssistantTurn.chat_id)
-        .order_by(AssistantTurn.chat_id, AssistantTurn.id)
+        .order_by(AssistantTurn.chat_id, AssistantTurn.id.desc())
         .subquery()
     )
     with database() as db:
+        rows = db.execute(select(chats).order_by(chats.c.id.desc())).all()
+        dossier_ids = [int(row.scope.removeprefix("dossier:")) for row in rows if row.scope.startswith("dossier:")]
+        document_ids = [row.scope.replace("-", "") for row in rows if row.scope and not row.scope.startswith("dossier:")]
+        dossier_refs = dict(db.execute(
+            select(Dossier.id, Dossier.reference).where(Dossier.id.in_(dossier_ids), accessible_dossiers(user)),
+        ).all())
+        document_refs = dict(db.execute(
+            select(Document.id, Dossier.reference).join(Dossier)
+            .where(Document.id.in_(document_ids), Document.id.in_(visible_documents(user)), accessible_dossiers(user)),
+        ).all())
+        references = {f"dossier:{identifier}": ref for identifier, ref in dossier_refs.items()}
+        references.update({str(UUID(identifier)): ref for identifier, ref in document_refs.items()})
         return [
-            {"id": chat_id, "title": title}
-            for chat_id, title in db.execute(select(chats.c.chat_id, chats.c.question).order_by(chats.c.id.desc()))
+            {"id": row.chat_id, "title": row.title, "last_activity": row.created_at,
+             "dossier_reference": references.get(row.scope)}
+            for row in rows
         ]
 
 

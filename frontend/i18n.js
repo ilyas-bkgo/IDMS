@@ -1,4 +1,11 @@
 const french = {
+  "Search conversations": "Rechercher une conversation",
+  "Today": "Aujourd’hui",
+  "Yesterday": "Hier",
+  "Earlier": "Plus tôt",
+  "No conversations yet.": "Aucune conversation.",
+  "No matching conversations.": "Aucun résultat.",
+  "Select an indexed PDF, then click Review clauses again.": "Sélectionnez un PDF indexé, puis cliquez à nouveau sur « Examiner les clauses ».",
   "Close conversation history": "Fermer l’historique des conversations",
   "Today’s assignments": "Affectations du jour",
   "My dossiers": "Mes dossiers",
@@ -308,6 +315,13 @@ const french = {
 };
 
 const arabic = {
+  "Search conversations": "ابحث في المحادثات",
+  "Today": "اليوم",
+  "Yesterday": "أمس",
+  "Earlier": "أقدم",
+  "No conversations yet.": "لا توجد محادثات.",
+  "No matching conversations.": "لا توجد نتائج مطابقة.",
+  "Select an indexed PDF, then click Review clauses again.": "اختر ملف PDF مفهرسًا، ثم انقر مجددًا على «مراجعة البنود».",
   "Close conversation history": "أغلق سجل المحادثات",
   "Today’s assignments": "تكليفات اليوم",
   "My dossiers": "ملفاتي",

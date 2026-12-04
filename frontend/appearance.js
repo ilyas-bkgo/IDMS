@@ -2,6 +2,7 @@
 
 import { labelPasswordToggle, passwordToggles, renderAccountSessions } from "./account.js";
 import { renderActivity, renderActivityOptions } from "./admin.js";
+import { renderChatHistory } from "./assistant.js";
 import { renderAccount } from "./auth.js";
 import { renderDossiers } from "./dossiers.js";
 import { applyLanguage, locale, t } from "./i18n.js";
@@ -36,6 +37,7 @@ export function initAppearance() {
     for (const button of passwordToggles) labelPasswordToggle(button);
     if (state.user) {
       renderAccount();
+      renderChatHistory();
       renderAccountSessions();
       renderLibrary(state.libraryDocuments, false);
       if (!el("dossiers-view").hidden) renderDossiers().catch(error => report(error, "dossier-status"));

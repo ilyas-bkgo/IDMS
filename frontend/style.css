@@ -1644,9 +1644,24 @@ button, .file-menu summary { touch-action: manipulation; }
 .history-actions { display: flex; gap: 5px; }
 .history-actions button { margin: 0; }
 #new-chat { flex: 1; justify-content: start; padding-inline: 7px; text-align: start; font-size: .82rem; }
-#chat-history { display: grid; gap: 4px; margin-block-start: 12px; max-height: 65dvh; overflow: auto; }
+#chat-history-search {
+  margin-block: 12px 4px;
+  padding: 6px 8px;
+  min-block-size: 34px;
+  font-size: .8rem;
+}
+#chat-history { display: grid; gap: 13px; padding-block: 6px; max-height: 62dvh; overflow: auto; }
+.history-group { display: grid; gap: 2px; min-inline-size: 0; }
+.history-group h3 {
+  margin: 0 0 3px;
+  padding-inline: 8px;
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 650;
+}
 #chat-history button {
-  display: block;
+  display: grid;
+  gap: 2px;
   min-inline-size: 0;
   margin: 0;
   padding: 7px 8px;
@@ -1654,13 +1669,13 @@ button, .file-menu summary { touch-action: manipulation; }
   background: transparent;
   box-shadow: none;
   text-align: start;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-weight: 450;
 }
+.history-title { min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.history-reference { color: var(--muted); font-size: .72rem; justify-self: start; }
+.history-empty { margin: 0; padding-inline: 8px; color: var(--muted); font-size: .8rem; }
 #chat-history button:is(:hover, [aria-current]) { background: var(--accent-wash); color: var(--ink); }
-#chat-history button[aria-current] { border-inline-start-color: var(--accent); }
+#chat-history button[aria-current] { border-inline-start-color: var(--accent); font-weight: 650; }
 #toggle-chat-history, #close-chat-history { display: none; }
 
 :is(#assistant-drawer, #dossier-assistant) #toggle-chat-history { display: inline-flex; }

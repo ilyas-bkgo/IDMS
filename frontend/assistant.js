@@ -9,11 +9,15 @@ import { el, icon, node, report, reveal, setButtonBusy } from "./ui.js";
 let assistantTrigger;
 let chatId = "";
 let busy = false;
+let chats = [];
+const historyDate = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Africa/Casablanca", year: "numeric", month: "2-digit", day: "2-digit",
+});
 
 const suggestions = [
   { title: "Today’s assignments", icon: "check", question: "Was anything assigned to me today?" },
   { title: "My dossiers", icon: "folder", question: "Which dossiers am I assigned to?" },
-  { title: "Review clauses", icon: "library", question: "What are the main clauses? Cite the relevant pages.", keepScope: true },
+  { title: "Review clauses", icon: "library", question: "What are the main clauses? Cite the relevant pages.", needsDocument: true },
 ];
 const extraQuestions = [
   "How many documents do I have to work on?",
@@ -22,18 +26,28 @@ const extraQuestions = [
 ];
 
 function renderSuggestions() {
-  function fillQuestion(question, keepScope = false) {
-    el("query").elements["query-mode"].value = "ask";
-    if (!keepScope) el("scope").value = "";
+  function submitSuggestion(question, needsDocument = false) {
+    const submitter = el("send-query");
+    if (submitter.disabled) return;
+    const form = el("query");
+    form.elements["query-mode"].value = "ask";
+    const scope = el("scope");
+    if (needsDocument && (!scope.value || scope.value.startsWith("dossier:"))) {
+      el("query-status").textContent = t("Select an indexed PDF, then click Review clauses again.");
+      scope.focus();
+      return;
+    }
+    if (!needsDocument) scope.value = "";
     el("question").value = t(question);
     el("question").focus();
+    form.requestSubmit(submitter);
   }
 
-  el("suggested-questions").replaceChildren(...suggestions.map(({ title, icon: symbol, question, keepScope }) => {
+  el("suggested-questions").replaceChildren(...suggestions.map(({ title, icon: symbol, question, needsDocument }) => {
     const button = node("button", null, "secondary assistant-starter");
     button.type = "button";
     button.append(icon(symbol), node("strong", t(title)), node("span", t(question)));
-    button.addEventListener("click", () => fillQuestion(question, keepScope));
+    button.addEventListener("click", () => submitSuggestion(question, needsDocument));
     return button;
   }));
   const options = locale === "ar" || state.user?.role === "employee" ? extraQuestions : [
@@ -42,7 +56,7 @@ function renderSuggestions() {
   el("extra-assistant-questions").replaceChildren(...options.map(question => {
     const button = node("button", t(question), "secondary");
     button.type = "button";
-    button.addEventListener("click", () => fillQuestion(question));
+    button.addEventListener("click", () => submitSuggestion(question));
     return button;
   }));
   el("question-suggestions").hidden = el("query").elements["query-mode"].value === "search";
@@ -56,24 +70,58 @@ function closeHistory(returnFocus = false) {
 }
 
 function selectChatInHistory() {
-  for (const button of el("chat-history").children) {
+  for (const button of el("chat-history").querySelectorAll("button")) {
     if (button.dataset.chatId === chatId) button.setAttribute("aria-current", "true");
     else button.removeAttribute("aria-current");
   }
 }
 
-export async function refreshChats() {
-  const chats = await api("/api/assistant/chats");
-  el("chat-history").replaceChildren(...chats.map(chat => {
-    const button = node("button", chat.title, "secondary");
-    button.type = "button";
-    button.dir = "auto";
-    button.dataset.chatId = chat.id;
-    button.disabled = busy;
-    button.addEventListener("click", () => loadChat(chat.id));
-    return button;
-  }));
+function searchable(text) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase(locale);
+}
+
+export function renderChatHistory() {
+  const history = el("chat-history");
+  const filter = searchable(el("chat-history-search").value.trim());
+  const today = historyDate.format(new Date());
+  const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
+  const groups = { Today: [], Yesterday: [], Earlier: [] };
+  for (const chat of chats) {
+    if (!searchable(`${chat.title} ${chat.dossier_reference ?? ""}`).includes(filter)) continue;
+    const day = chat.last_activity && historyDate.format(new Date(chat.last_activity));
+    const group = day === today ? "Today" : day === yesterday ? "Yesterday" : "Earlier";
+    groups[group].push(chat);
+  }
+
+  const sections = [];
+  for (const [label, entries] of Object.entries(groups)) {
+    if (!entries.length) continue;
+    const section = node("section", null, "history-group");
+    section.append(node("h3", t(label)));
+    for (const chat of entries) {
+      const button = node("button", null, "secondary");
+      button.type = "button";
+      button.dataset.chatId = chat.id;
+      button.disabled = busy;
+      const title = node("span", chat.title, "history-title");
+      title.dir = "auto";
+      title.title = chat.title;
+      button.append(title);
+      if (chat.dossier_reference) button.append(node("bdi", chat.dossier_reference, "history-reference"));
+      button.addEventListener("click", () => loadChat(chat.id));
+      section.append(button);
+    }
+    sections.push(section);
+  }
+  const empty = node("p", t(filter ? "No matching conversations." : "No conversations yet."), "history-empty");
+  empty.setAttribute("role", "status");
+  history.replaceChildren(...(sections.length ? sections : [empty]));
   selectChatInHistory();
+}
+
+export async function refreshChats() {
+  chats = await api("/api/assistant/chats");
+  renderChatHistory();
 }
 
 export async function refreshActiveChat(restoreScope = true) {
@@ -84,7 +132,9 @@ export async function refreshActiveChat(restoreScope = true) {
 export function resetAssistant() {
   chatId = "";
   busy = false;
-  el("chat-history").replaceChildren();
+  chats = [];
+  el("chat-history-search").value = "";
+  renderChatHistory();
   closeHistory();
   clearTranscript();
   setButtonBusy(el("send-query"), false);
@@ -128,7 +178,7 @@ export function closeAssistant(returnFocus = false) {
 export function setQueryButtons() {
   el("send-query").disabled = busy || !state.user;
   el("new-chat").disabled = busy;
-  for (const button of el("chat-history").children) button.disabled = busy;
+  for (const button of el("chat-history").querySelectorAll("button")) button.disabled = busy;
 }
 
 export function renderScopes() {
@@ -301,6 +351,7 @@ export function bindAssistant() {
     toggle.setAttribute("aria-expanded", String(!open));
     if (!open) el("new-chat").focus();
   });
+  el("chat-history-search").addEventListener("input", renderChatHistory);
   el("close-chat-history").addEventListener("click", () => closeHistory(true));
   el("assistant-content").addEventListener("keydown", event => {
     if (event.key === "Escape" && el("toggle-chat-history").getAttribute("aria-expanded") === "true") {
