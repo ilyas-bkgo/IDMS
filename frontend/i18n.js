@@ -1,4 +1,7 @@
 const french = {
+  "Give me a brief of my assignments this weekend.": "Faites-moi un point sur mes affectations du week-end.",
+  "Give me a quick summary of my work today.": "Faites-moi un résumé rapide de mon travail aujourd’hui.",
+  "Original PDF": "PDF original",
   "New conversation": "Nouvelle conversation",
   "Conversation history": "Historique des conversations",
   "Suggested questions": "Questions suggérées",
@@ -300,6 +303,9 @@ const french = {
 };
 
 const arabic = {
+  "Give me a brief of my assignments this weekend.": "أعطني موجزًا عن الملفات المسندة إليّ في عطلة نهاية الأسبوع.",
+  "Give me a quick summary of my work today.": "أعطني ملخصًا سريعًا لعملي اليوم.",
+  "Original PDF": "ملف PDF الأصلي",
   "New conversation": "محادثة جديدة",
   "Conversation history": "سجل المحادثات",
   "Suggested questions": "أسئلة مقترحة",

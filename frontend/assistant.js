@@ -15,6 +15,8 @@ const suggestions = [
   "Was anything assigned to me today?",
   "How many documents do I have to work on?",
   "What are the main clauses? Cite the relevant pages.",
+  "Give me a brief of my assignments this weekend.",
+  "Give me a quick summary of my work today.",
 ];
 
 function renderSuggestions() {
@@ -33,8 +35,7 @@ function renderSuggestions() {
     });
     return button;
   }));
-  list.hidden = Boolean(el("assistant-turns").childElementCount) ||
-    el("query").elements["query-mode"].value === "search";
+  el("question-suggestions").hidden = el("query").elements["query-mode"].value === "search";
 }
 
 export async function refreshChats() {
@@ -64,6 +65,7 @@ function clearTranscript() {
   el("assistant-start").hidden = false;
   el("query-loading").hidden = true;
   el("query-status").textContent = "";
+  el("question-suggestions").open = true;
   renderSuggestions();
 }
 
@@ -200,6 +202,7 @@ async function loadChat(id, restoreScope = true) {
       if (el("scope").selectedIndex < 0) el("scope").value = "";
     }
     for (const turn of turns) renderResult(appendTurn(turn), turn.result, turn.mode);
+    el("question-suggestions").open = false;
     renderSuggestions();
     el("assistant-output").scrollTop = el("assistant-output").scrollHeight;
   } catch (error) {
@@ -294,6 +297,7 @@ export function bindAssistant() {
       : { document_id: scope || null };
     const part = appendTurn({ question, scope });
     el("question").value = "";
+    el("question-suggestions").open = false;
     renderSuggestions();
     busy = true;
     setQueryButtons();

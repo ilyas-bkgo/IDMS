@@ -52,3 +52,24 @@ def test_security_headers_cover_ui_assets_and_api_errors(library):
         assert client.get(asset).status_code == 200
         assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
         assert client.get("/redoc", follow_redirects=False).headers["location"] == "/docs"
+
+
+def test_only_authorized_inline_original_pdf_allows_same_origin_embedding(library):
+    docs, _, sign_in, _ = library
+    path = f'/api/documents/{docs["restricted"]}/pdf'
+    alice = sign_in("alice")
+    for suffix in ("", "?embedded=true&download=true"):
+        response = alice.get(path + suffix)
+        assert response.status_code == 200
+        assert response.headers["x-frame-options"] == "DENY"
+
+    embedded = alice.get(path + "?embedded=true")
+    assert embedded.status_code == 200
+    assert embedded.headers["x-frame-options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in embedded.headers["content-security-policy"]
+    assert embedded.headers["cache-control"] == "private, no-store"
+    assert embedded.headers["content-disposition"].startswith("inline")
+
+    forbidden = sign_in("peer").get(path + "?embedded=true")
+    assert forbidden.status_code == 404
+    assert forbidden.headers["x-frame-options"] == "DENY"

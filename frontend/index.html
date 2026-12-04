@@ -248,7 +248,10 @@
                 <label><input class="visually-hidden" name="query-mode" type="radio" value="search"><span>Find passages</span></label>
               </fieldset>
               <p id="query-mode-hint" class="muted">Ask gives a written answer with sources. Find shows matching passages only.</p>
-              <div id="suggested-questions" aria-label="Suggested questions"></div>
+              <details id="question-suggestions" open>
+                <summary>Suggested questions</summary>
+                <div id="suggested-questions"></div>
+              </details>
               <label class="visually-hidden" for="question">Question or search phrase</label>
               <textarea id="question" dir="auto" rows="3" maxlength="500" placeholder="Ask about your documents…" required></textarea>
               <div class="assistant-actions">
@@ -438,11 +441,18 @@
             <span id="preview-page" aria-live="polite"></span>
             <button id="preview-next" class="secondary icon-button" type="button" data-icon="chevron" aria-label="Next page" title="Next page"></button>
           </div>
-          <a id="preview-original" target="_blank" rel="noopener">Open original PDF</a>
+          <button id="preview-original" class="secondary" type="button" aria-haspopup="dialog" aria-controls="original-pdf-dialog">Open original PDF</button>
         </div>
         <img id="preview-image" alt="" hidden>
       </aside>
       <dialog class="panel" id="preview-dialog" aria-labelledby="pdf-preview-title"></dialog>
+      <dialog class="panel" id="original-pdf-dialog" aria-labelledby="original-pdf-title">
+        <div class="preview-heading">
+          <h2 id="original-pdf-title" dir="auto"></h2>
+          <button id="close-original-pdf" type="button" class="secondary icon-button" data-icon="close" aria-label="Close preview"></button>
+        </div>
+        <iframe id="original-pdf-frame" title="Original PDF"></iframe>
+      </dialog>
     </div>
   </main>
 </body>

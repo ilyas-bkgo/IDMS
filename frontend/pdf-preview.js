@@ -2,7 +2,7 @@
 
 import { t } from "./i18n.js";
 import { state } from "./state.js";
-import { el, node } from "./ui.js";
+import { el, node, reveal } from "./ui.js";
 
 export function pdfLink(id, label, page) {
   const link = node("a", label);
@@ -15,6 +15,7 @@ export function pdfLink(id, label, page) {
 const previewIsNarrow = matchMedia("(width < 1250px)");
 const previewPanel = el("pdf-preview");
 const previewDialog = el("preview-dialog");
+const originalDialog = el("original-pdf-dialog");
 
 function placePreview() {
   if (previewIsNarrow.matches) {
@@ -24,7 +25,8 @@ function placePreview() {
     if (previewDialog.open) previewDialog.close();
     previewDialog.before(previewPanel);
   }
-  el("pdf-preview-title").focus();
+  el("pdf-preview-title").focus({ preventScroll: true });
+  reveal(previewPanel);
 }
 
 export function updatePreviewSelection() {
@@ -41,6 +43,8 @@ export function updatePreviewSelection() {
 
 export function closePreview(returnFocus = false) {
   const trigger = state.preview?.trigger;
+  trigger?.setAttribute("aria-expanded", "false");
+  if (originalDialog.open) originalDialog.close();
   state.preview = null;
   if (previewDialog.open) previewDialog.close();
   previewPanel.hidden = true;
@@ -48,7 +52,7 @@ export function closePreview(returnFocus = false) {
   el("preview-image").hidden = true;
   el("preview-name").textContent = "";
   el("preview-excerpt").textContent = "";
-  el("preview-original").removeAttribute("href");
+  el("preview-original").disabled = true;
   updatePreviewSelection();
   if (returnFocus) (trigger?.isConnected ? trigger : el("workspace-content")).focus();
 }
@@ -64,8 +68,7 @@ function renderPreview() {
   el("preview-page").textContent = t(pages ? "Page {page} of {pages}" : "Page {page}", { page, pages });
   el("preview-previous").disabled = page <= 1;
   el("preview-next").disabled = !pages || page >= pages;
-  // GET /api/documents/{id}/pdf → backend/main.py: open_pdf(). Link to the original PDF at this page.
-  el("preview-original").href = `/api/documents/${encodeURIComponent(id)}/pdf#page=${page}`;
+  el("preview-original").disabled = false;
   const image = el("preview-image");
   image.hidden = true;
   image.alt = t("PDF preview, page {page}", { page });
@@ -75,9 +78,17 @@ function renderPreview() {
 }
 
 export function previewLink(link, { id, name, page = 1, excerpt = "", citation = null }) {
+  link.setAttribute("aria-controls", "pdf-preview");
+  link.setAttribute("aria-expanded", "false");
   link.addEventListener("click", event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    if (state.preview?.trigger === link) {
+      closePreview(true);
+      return;
+    }
+    state.preview?.trigger.setAttribute("aria-expanded", "false");
+    link.setAttribute("aria-expanded", "true");
     state.preview = { id, name, page, pages: state.libraryDocuments.find(doc => doc.id === id)?.pages,
       citedPage: page, excerpt, citation, trigger: link };
     previewPanel.hidden = false;
@@ -89,6 +100,16 @@ export function previewLink(link, { id, name, page = 1, excerpt = "", citation =
 }
 
 export function bindPdfPreview() {
+  el("preview-original").addEventListener("click", () => {
+    const { id, name, page } = state.preview;
+    el("original-pdf-title").textContent = name;
+    // GET /api/documents/{id}/pdf → open_pdf(). Embed the same authorized original.
+    el("original-pdf-frame").src = `/api/documents/${encodeURIComponent(id)}/pdf?embedded=true#page=${page}`;
+    originalDialog.showModal();
+  });
+  el("close-original-pdf").addEventListener("click", () => originalDialog.close());
+  originalDialog.addEventListener("close", () => el("original-pdf-frame").removeAttribute("src"));
+
   previewIsNarrow.addEventListener("change", () => {
     if (state.preview) placePreview();
   });

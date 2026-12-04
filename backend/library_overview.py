@@ -59,13 +59,60 @@ SELF_ASSIGNMENT_ANSWERS = {
 }
 
 
+WELCOME = {
+    "fr": (
+        r"(?:(?:salut|bonjour|bonsoir|coucou)(?: et toi| ca ?va| comment (?:ca va|vas tu))?|ca ?va(?: et toi)?"
+        r"|tu vas bien|(?:je vais bien|ca ?va bien)(?: et toi)?|(?:sur )?quoi (?:veux tu|on peut) travailler aujourd hui)",
+        "Bonjour ! Je vais bien, merci. Sur quoi voulez-vous travailler aujourd’hui ? "
+        "Je peux vous faire un point sur vos affectations d’aujourd’hui ou du dernier week-end, "
+        "ou vous aider à résumer un document.",
+    ),
+    "en": (
+        r"(?:(?:hi|hello|hey|good morning)(?: how are you(?: doing)?)?|how are you(?: doing)?"
+        r"|(?:yeah )?i (?:am|m) (?:good|fine)(?: what about you| and you)?|what do you want to work on today)",
+        "I’m doing well, thanks. What would you like to work on today? "
+        "I can give you an assignment brief for today or the most recent weekend, or help summarize a document.",
+    ),
+    "ar": (
+        r"(?:السلام عليكم|وعليكم السلام|مرحبا|اهلا|صباح الخير|مساء الخير|كيف حالك|كيفك|لاباس|كيداير|كيف داير|بخير وانت)",
+        "أهلًا! أنا بخير، شكرًا. على ماذا تريد العمل اليوم؟ "
+        "يمكنني عرض موجز عن الملفات المسندة إليك اليوم أو في آخر عطلة نهاية أسبوع، أو مساعدتك في تلخيص مستند.",
+    ),
+}
+WORK_BRIEF = {
+    "fr": ("Affectations du week-end ({start} – {end}) : {count}.",
+           "Documents ajoutés à vos dossiers pendant cette période : {count}."),
+    "en": ("Weekend assignments ({start} – {end}): {count}.",
+           "Documents added to your dossiers during this period: {count}."),
+    "ar": ("الملفات المسندة إليك في عطلة نهاية الأسبوع ({start} – {end}): {count}.",
+           "الوثائق المضافة إلى ملفاتك خلال هذه الفترة: {count}."),
+}
+WORK_PERIOD = re.compile(r"aujourd|today|اليوم|week ?end|weeknd|نهاية الاسبوع|الويكاند")
+WORK_SUMMARY = re.compile(r"brief|summari|summary|resume|bilan|point sur|planning|موجز|ملخص|لخص")
+
+
+def _normalized_question(question):
+    normalized = unicodedata.normalize("NFKD", question.casefold())
+    return " ".join(re.findall(r"[^\W_]+", "".join(
+        char for char in normalized if not unicodedata.combining(char)
+    )))
+
+
+def greeting(question):
+    normalized = _normalized_question(question)
+    for pattern, reply in WELCOME.values():
+        if re.fullmatch(pattern, normalized):
+            return {"answer": reply, "sources": []}
+    return None
+
+
 PERSONAL_WORK = re.compile(
     r"\b(?:i|me|my|je|j|m|moi|mes|suis|jai)\b.*(?:doss?|doc|assign|affec|trav|work|case|today|aujourd)"
     r"|(?:doss?|doc|assign|affec|trav|work|case).*\b(?:i|me|my|je|j|m|moi|mes|suis|jai)\b"
     r"|(?:ملف|قضاي|قضيه|وثيق|وثايق|مستند|خدم|تكليف|تعي|مسند|اليوم|دوصي|دوسي)"
 )
 PDF_CONTEXT = re.compile(r"\b(?:selon (?:le|ce|la|les)|according to|in the pdf|dans le pdf|حسب (?:الوثيق|المستند)\w*|وفقا ل)\b")
-WORK_INTENTS = ["list", "count", "today", "documents", "other"]
+WORK_INTENTS = ["list", "count", "today", "weekend", "documents", "other"]
 WORK_REPLIES = {
     "fr": (
         "Dossiers auxquels vous êtes affecté : {0}.",
@@ -106,7 +153,8 @@ def _classify_personal_work(question):
                     "Only classify questions about the signed-in person's own work. "
                     "list: which cases they are assigned to or whether they have any; "
                     "count: how many cases they are assigned to; "
-                    "today: any new case assignments or new work assigned to them today; "
+                    "today: any new case assignments or a brief of their work today; "
+                    "weekend: new assignments or a brief of their work during the most recent weekend; "
                     "documents: how many documents (French documents, Arabic وثائق or مستندات) "
                     "they have to work on. A document count is distinct from a case count; "
                     "other: PDF content, other people's work, alternate dates, or unclear intent. "
@@ -129,15 +177,14 @@ def _classify_personal_work(question):
 
 
 def _self_assignment_overview(question: str, user) -> dict | None:
-    normalized = unicodedata.normalize("NFKD", question.casefold())
-    normalized = "".join(char for char in normalized if not unicodedata.combining(char))
-    normalized = " ".join(re.findall(r"[^\W_]+", normalized))
+    normalized = _normalized_question(question)
+    briefing = bool(WORK_SUMMARY.search(normalized) and WORK_PERIOD.search(normalized))
     for language, pattern in SELF_ASSIGNMENTS.items():
         if pattern.fullmatch(normalized):
             intent = "list"
             break
     else:
-        if PDF_CONTEXT.search(normalized) or not PERSONAL_WORK.search(normalized):
+        if PDF_CONTEXT.search(normalized) or not (PERSONAL_WORK.search(normalized) or briefing):
             return None
         intent, language = _classify_personal_work(question)
         if intent == "other":
@@ -145,11 +192,14 @@ def _self_assignment_overview(question: str, user) -> dict | None:
 
     assigned = dossier_member(user, Dossier.id)
     statement = select(Dossier.reference, Dossier.title).where(assigned)
-    if intent == "today":
+    if intent in ("today", "weekend"):
         zone = ZoneInfo("Africa/Casablanca")
         day = datetime.now(zone).date()
+        if intent == "weekend":
+            day -= timedelta(days=(day.weekday() - 5) % 7)
+        days = 2 if intent == "weekend" else 1
         start = datetime.combine(day, time.min, zone)
-        end = datetime.combine(day + timedelta(days=1), time.min, zone)
+        end = datetime.combine(day + timedelta(days=days), time.min, zone)
         removed = aliased(AuditLog)
         latest_removal = (
             select(func.max(removed.id))
@@ -177,7 +227,19 @@ def _self_assignment_overview(question: str, user) -> dict | None:
             heading, empty = SELF_ASSIGNMENT_ANSWERS[language]
             if intent in ("count", "today"):
                 heading = WORK_REPLIES[language][1 if intent == "today" else 0].format(len(rows))
+            if intent == "weekend":
+                heading = WORK_BRIEF[language][0].format(
+                    start=day.isoformat(), end=(end.date() - timedelta(days=1)).isoformat(), count=len(rows),
+                )
             lines = [f"• {reference} — {title}" for reference, title in rows] if intent != "count" else []
+            if intent == "weekend" or (intent == "today" and briefing):
+                uploads = db.scalar(
+                    select(func.count(Document.id)).join(Dossier).where(
+                        assigned, Document.id.in_(visible_documents(user)),
+                        Document.created_at >= start, Document.created_at < end,
+                    )
+                )
+                lines.append(WORK_BRIEF[language][1].format(count=uploads))
             answer = empty if intent == "list" and not lines else "\n".join([heading, *lines])
 
     return {"answer": answer, "sources": []}

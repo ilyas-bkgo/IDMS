@@ -154,3 +154,54 @@ def test_flexible_personal_work_questions(library, monkeypatch):
         assert answer.startswith(expected), (question, result)
         assert "WORK-2" not in answer
         assert result["sources"] == []
+
+
+def test_greetings_and_period_briefs_use_the_signed_in_users_work(library, monkeypatch):
+    from datetime import datetime, timezone
+
+    class Monday(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, 30, 12, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(library_overview, "datetime", Monday)
+    docs, users, sign_in, sent = library
+    with storage.database() as db:
+        department = db.scalar(select(Department.id).where(Department.name == "Sales"))
+        for reference, day, member in (("MONDAY", 30, "alice"), ("SUNDAY", 29, "alice"), ("OTHER", 29, "peer")):
+            created = datetime(2026, 11, day, 12, tzinfo=timezone.utc)
+            dossier = Dossier(reference=reference, title="Dossier fictif", department_id=department,
+                              created_by=users["admin"])
+            db.add(dossier)
+            db.flush()
+            db.add(DossierMember(dossier_id=dossier.id, user_id=users[member]))
+            db.add(AuditLog(action="dossier_member_add", dossier_id=dossier.id, created_at=created,
+                            detail=f"member_id={users[member]}"))
+            if reference == "SUNDAY":
+                doc = db.get(Document, docs["sales"])
+                doc.dossier_id = dossier.id
+                doc.created_at = created
+
+    client = sign_in("alice")
+    for question, opening in (("salut , cava", "Bonjour !"), ("yeah i am good what about you", "I’m doing well"),
+                              ("السلام عليكم", "أهلًا!")):
+        result = client.post("/api/ask", json={"question": question, "chat_id": "new"}).json()
+        assert result["answer"].startswith(opening)
+        assert result["sources"] == []
+
+    examples = {
+        "Give me a quick summary of my work today.": ("today", "en", "MONDAY", "SUNDAY", 0),
+        "Faites-moi un point sur mes affectations du week-end.": ("weekend", "fr", "SUNDAY", "MONDAY", 1),
+        "أعطني موجزًا عن الملفات المسندة إليّ في عطلة نهاية الأسبوع.": ("weekend", "ar", "SUNDAY", "MONDAY", 1),
+    }
+    if os.getenv("IDMS_TEST_LIVE_OLLAMA"):
+        monkeypatch.setattr(ollama_client, "request", LIVE_OLLAMA_REQUEST)
+    else:
+        monkeypatch.setattr(library_overview, "_classify_personal_work", lambda question: examples[question][:2])
+    for question, (_, _, included, excluded, uploads) in examples.items():
+        result = client.post("/api/ask", json={"question": question}).json()
+        answer = result["answer"] or ""
+        assert included in answer and excluded not in answer and "OTHER" not in answer, (question, result)
+        assert answer.endswith(f"{uploads}."), (question, result)
+        assert result["sources"] == []
+    assert not sent

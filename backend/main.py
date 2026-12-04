@@ -25,7 +25,7 @@ from auth import router as auth_router
 from documents import DocumentError, extract_passages, render_preview_page
 from dossiers import dossier_upload_department, require_visible_dossier
 from dossiers import router as dossier_router
-from library_overview import overview
+from library_overview import greeting, overview
 from permissions import Confidentiality
 from question_count import count_questions
 from question_routes import answer_metadata
@@ -69,9 +69,9 @@ async def security_headers(request: Request, call_next):
     # The locally served API documentation uses scripts or styles embedded in its HTML.
     if request.url.path in {"/docs", "/docs/oauth2-redirect"}:
         policy += "; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
-    response.headers["Content-Security-Policy"] = policy
+    response.headers.setdefault("Content-Security-Policy", policy)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
@@ -189,17 +189,21 @@ def upload(
 
 
 @app.get("/api/documents/{document_id}/pdf")
-def open_pdf(document_id: UUID, user: SignedInUser, download: bool = False):
+def open_pdf(document_id: UUID, user: SignedInUser, download: bool = False, embedded: bool = False):
     name = storage.audit_read("pdf_open", user, document_id.hex)
     if name is None:
         raise HTTPException(404, "Document not found.")
     path = storage.FILES / f"{document_id.hex}.pdf"
     if not path.is_file():
         raise HTTPException(404, "PDF file not found.")
+    headers = {"Cache-Control": "private, no-store"}
+    if embedded and not download:
+        headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'self'"
+        headers["X-Frame-Options"] = "SAMEORIGIN"
     return FileResponse(
         path, media_type="application/pdf", filename=name,
         content_disposition_type="attachment" if download else "inline",
-        headers={"Cache-Control": "private, no-store"},
+        headers=headers,
     )
 
 
@@ -325,6 +329,9 @@ def ask(query: Query, user: SignedInUser):
 
 
 def answer_query(query: Query, user: CurrentUser, name):
+    reply = greeting(query.question)
+    if reply is not None:
+        return reply
     if query.document_id is None and query.dossier_id is None:
         result = overview(query.question, None, user)
         if result is not None:
