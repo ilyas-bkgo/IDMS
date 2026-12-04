@@ -1,4 +1,11 @@
 const french = {
+  "Sessions end after 30 minutes of inactivity and last at most 10 hours.": "Les sessions expirent après 30 minutes d’inactivité et durent au maximum 10 heures.",
+  "Still working?": "Vous travaillez toujours ?",
+  "Your session is about to expire": "Votre session va expirer",
+  "Continue working": "Continuer à travailler",
+  "Dismiss": "Fermer",
+  "You’ll be signed out in {time} unless you continue.": "Vous serez déconnecté dans {time} si vous ne continuez pas.",
+  "Sign in again when your session ends in {time}.": "Reconnectez-vous lorsque votre session prendra fin dans {time}.",
   "Keyboard shortcuts": "Raccourcis clavier",
   "Switch to previous view": "Revenir à la vue précédente",
   "Shortcut": "Raccourci",
@@ -339,6 +346,13 @@ const french = {
 };
 
 const arabic = {
+  "Sessions end after 30 minutes of inactivity and last at most 10 hours.": "تنتهي الجلسات بعد 30 دقيقة من عدم النشاط، وتستمر 10 ساعات كحد أقصى.",
+  "Still working?": "هل ما زلت تعمل؟",
+  "Your session is about to expire": "ستنتهي جلستك قريبًا",
+  "Continue working": "متابعة العمل",
+  "Dismiss": "إغلاق",
+  "You’ll be signed out in {time} unless you continue.": "سيتم تسجيل خروجك خلال {time} ما لم تتابع العمل.",
+  "Sign in again when your session ends in {time}.": "سجّل الدخول مجددًا عند انتهاء جلستك خلال {time}.",
   "Keyboard shortcuts": "اختصارات لوحة المفاتيح",
   "Switch to previous view": "العودة إلى العرض السابق",
   "Shortcut": "الاختصار",

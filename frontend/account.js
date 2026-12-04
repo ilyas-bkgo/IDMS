@@ -1,7 +1,7 @@
 // Password changes and active browser sessions for the signed-in account.
 
 import { api, send } from "./api.js";
-import { clearSession, startSession } from "./auth.js";
+import { expireSession, startSession } from "./auth.js";
 import { locale, t } from "./i18n.js";
 import { state } from "./state.js";
 import { el, node, onSubmit, report } from "./ui.js";
@@ -72,7 +72,7 @@ export function bindAccount() {
       await send("/api/account/password", "POST", { current_password, new_password }, false);
     } catch (error) {
       if (error.status === 401 && error.message === "Sign in required.") {
-        clearSession(t("Your session expired. Sign in again."));
+        expireSession();
         return;
       }
       throw error;

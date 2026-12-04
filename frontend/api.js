@@ -1,6 +1,6 @@
 // Send same-origin requests and handle JSON responses and expired sessions.
 
-import { clearSession } from "./auth.js";
+import { expireSession } from "./auth.js";
 import { t } from "./i18n.js";
 import { state } from "./state.js";
 
@@ -12,7 +12,7 @@ export async function api(path, options, resetOnUnauthorized = true) {
   // Ignore responses that started before the user signed in or out.
   if (version !== state.sessionVersion) throw new DOMException("Session changed", "AbortError");
   if (response.status === 401 && state.user && resetOnUnauthorized) {
-    clearSession(t("Your session expired. Sign in again."));
+    expireSession();
     throw new DOMException("Session expired", "AbortError");
   }
   if (!response.ok) {

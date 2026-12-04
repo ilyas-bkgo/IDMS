@@ -2,15 +2,26 @@
 
 import { resetPasswordForm } from "./account.js";
 import { api, send } from "./api.js";
-import { resetAssistant, closeAssistant } from "./assistant.js";
+import { assistantPlace, resetAssistant, closeAssistant, refreshChats, restoreAssistantPlace } from "./assistant.js";
 import { locale, t } from "./i18n.js";
 import { refreshDepartments, refreshLibrary } from "./library.js";
 import { closePreview } from "./pdf-preview.js";
 import { state } from "./state.js";
+import { bindSessionClock, startSessionClock, stopSessionClock } from "./session-clock.js";
 import { el, node, report, roles, setButtonBusy } from "./ui.js";
 import { showView } from "./workspace.js";
 
-export function clearSession(message = "") {
+let expiredDraft;
+
+export function expireSession() {
+  const place = assistantPlace();
+  if (state.user && place.draft) expiredDraft = { userId: state.user.id, place };
+  clearSession(t("Your session expired. Sign in again."), true);
+}
+
+export function clearSession(message = "", preserveDraft = false) {
+  if (!preserveDraft) expiredDraft = undefined;
+  stopSessionClock();
   state.sessionVersion++;
   clearTimeout(state.indexingPoll);
   closeAssistant();
@@ -84,6 +95,8 @@ export function renderAccount() {
 export async function startSession(account) {
   state.sessionVersion++;
   state.user = account;
+  if (expiredDraft && expiredDraft.userId !== account.id) expiredDraft = undefined;
+  startSessionClock(account.session_timing);
   el("startup").hidden = true;
   el("sign-in").hidden = true;
   if (state.user.must_change_password) {
@@ -108,9 +121,18 @@ export async function startSession(account) {
   showView("library-view");
   await refreshDepartments();
   await refreshLibrary();
+  if (expiredDraft && state.user?.id === account.id) {
+    const { place } = expiredDraft;
+    expiredDraft = undefined;
+    showView("ask-view");
+    el("question").value = place.draft;
+    await refreshChats();
+    await restoreAssistantPlace(place);
+  }
 }
 
 export function bindAuth() {
+  bindSessionClock();
   el("login").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;

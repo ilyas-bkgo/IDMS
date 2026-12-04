@@ -10,7 +10,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, SecretStr
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select, update
 
 import audit
 import login_throttle
@@ -19,7 +19,8 @@ from storage import database
 
 router = APIRouter(prefix="/api")
 SESSION_COOKIE = "idms_session"
-SESSION_SECONDS = 8 * 60 * 60
+SESSION_SECONDS = 10 * 60 * 60
+IDLE_SESSION_SECONDS = 30 * 60
 MAX_PASSWORD_LENGTH = 1024
 MIN_NEW_PASSWORD_LENGTH = 10
 PASSWORD_HASHER = PasswordHasher()
@@ -48,8 +49,15 @@ class SignedInAccount(CurrentUser):
     must_change_password: bool
 
 
+class SessionTiming(BaseModel):
+    expires_at: datetime
+    idle_expires_at: datetime
+    server_now: datetime
+
+
 class AccountProfile(SignedInAccount):
     departments: list[str]
+    session_timing: SessionTiming
 
 
 class ActiveSession(BaseModel):
@@ -88,6 +96,11 @@ def token_hash(token: str) -> str:
     return sha256(token.encode("utf-8")).hexdigest()
 
 
+def active_session_conditions():
+    now = func.clock_timestamp()
+    return Session.expires_at > now, Session.idle_expires_at > now
+
+
 def authenticated_user(request: Request) -> SignedInAccount:
     token = request.cookies.get(SESSION_COOKIE)
     if token:
@@ -95,7 +108,7 @@ def authenticated_user(request: Request) -> SignedInAccount:
             row = db.execute(
                 select(User.id, User.email, User.name, User.role, User.must_change_password)
                 .join(Session, Session.user_id == User.id)
-                .where(Session.token_hash == token_hash(token), Session.expires_at > func.now(), User.is_active)
+                .where(Session.token_hash == token_hash(token), *active_session_conditions(), User.is_active)
             ).mappings().one_or_none()
         if row is not None:
             return SignedInAccount.model_validate(row)
@@ -118,7 +131,10 @@ def verify_password(password: str, encoded: str | None) -> bool:
 
 
 def purge_expired_sessions(db) -> int:
-    return db.execute(delete(Session).where(Session.expires_at <= func.now())).rowcount
+    now = func.now()
+    return db.execute(delete(Session).where(
+        or_(Session.expires_at <= now, Session.idle_expires_at <= now),
+    )).rowcount
 
 
 @router.post("/login")
@@ -182,7 +198,7 @@ def logout(request: Request, response: Response) -> None:
 
 
 @router.get("/me")
-def me(response: Response, user: SignedInAccount = Depends(authenticated_user)) -> AccountProfile:
+def me(request: Request, response: Response, user: SignedInAccount = Depends(authenticated_user)) -> AccountProfile:
     response.headers["Cache-Control"] = "no-store"
     with database() as db:
         departments = list(db.scalars(
@@ -190,7 +206,43 @@ def me(response: Response, user: SignedInAccount = Depends(authenticated_user)) 
             .where(UserDepartment.user_id == user.id)
             .order_by(Department.name, Department.id)
         ))
-    return AccountProfile(**user.model_dump(), departments=departments)
+        timing = session_timing(db, request, user)
+    return AccountProfile(**user.model_dump(), departments=departments, session_timing=timing)
+
+
+def session_timing(db, request, user, *, renew_idle=False):
+    conditions = (
+        Session.token_hash == token_hash(request.cookies[SESSION_COOKIE]),
+        Session.user_id == user.id,
+        *active_session_conditions(),
+    )
+    columns = (Session.expires_at, Session.idle_expires_at, func.clock_timestamp().label("server_now"))
+    statement = (
+        update(Session).where(*conditions)
+        .values(idle_expires_at=func.clock_timestamp() + timedelta(seconds=IDLE_SESSION_SECONDS))
+        .returning(*columns)
+        if renew_idle else select(*columns).where(*conditions)
+    )
+    timing = db.execute(statement).mappings().one_or_none()
+    if timing is None:
+        raise HTTPException(401, "Sign in required.")
+    return SessionTiming.model_validate(timing)
+
+
+@router.get("/account/session/timing")
+def current_timing(request: Request, response: Response, user: SignedInAccount = Depends(authenticated_user)) -> SessionTiming:
+    response.headers["Cache-Control"] = "no-store"
+    with database() as db:
+        return session_timing(db, request, user)
+
+
+@router.post("/account/session/activity")
+def register_activity(request: Request, response: Response, user: SignedInAccount = Depends(authenticated_user)) -> SessionTiming:
+    if request.headers.get("X-IDMS-Activity") != "1":
+        raise HTTPException(403, "Session activity must come from IDMS.")
+    response.headers["Cache-Control"] = "no-store"
+    with database() as db:
+        return session_timing(db, request, user, renew_idle=True)
 
 
 @router.get("/account/sessions")
@@ -199,7 +251,7 @@ def active_sessions(request: Request, response: Response, user: CurrentUser = De
     response.headers["Cache-Control"] = "no-store"
     with database() as db:
         sessions = db.scalars(
-            select(Session).where(Session.user_id == user.id, Session.expires_at > func.now())
+            select(Session).where(Session.user_id == user.id, *active_session_conditions())
             .order_by(Session.created_at.desc(), Session.id.desc())
         )
         # A namespaced ID stays stable for display without returning the database ID or token hash.
@@ -213,7 +265,7 @@ def active_sessions(request: Request, response: Response, user: CurrentUser = De
 
 def lock_current_session(db, user_id, session_hash):
     return db.scalar(select(Session.id).where(
-        Session.user_id == user_id, Session.token_hash == session_hash, Session.expires_at > func.now(),
+        Session.user_id == user_id, Session.token_hash == session_hash, *active_session_conditions(),
     ).with_for_update())
 
 

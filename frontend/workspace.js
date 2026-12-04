@@ -94,7 +94,7 @@ export async function openDossierFromChat(id) {
 
 async function switchWorkspacePlace(event) {
   const enabled = el("switch-view-enabled").checked;
-  if (!enabled || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey ||
+  if (!enabled || !event.altKey || event.shiftKey || event.ctrlKey || event.metaKey ||
       event.code !== el("switch-view-key").value || event.defaultPrevented || event.repeat || event.isComposing) return;
   const target = event.target;
   if (target instanceof Element && (target.isContentEditable || target.closest("input, textarea, select, [role='textbox']"))) return;
