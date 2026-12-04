@@ -114,7 +114,7 @@ async function switchWorkspacePlace(event) {
   const stillHere = () => state.sessionVersion === destination.session && currentView === view;
   try {
     closeAssistant();
-    showView(view, true, false);
+    showView(view, false, false);
     if (view === "dossiers-view") {
       const dossier = destination.dossier;
       state.selectedDossier = dossier.id;
@@ -124,7 +124,6 @@ async function switchWorkspacePlace(event) {
       await refreshDossiers();
       if (stillHere() && dossier.detail && dossier.id === state.selectedDossier) {
         el("dossiers-view").classList.add("show-matter-detail");
-        el("matter-title")?.focus();
       }
     } else if (view === "ask-view") {
       await refreshLibrary();
