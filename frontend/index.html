@@ -339,6 +339,19 @@
             <h2>Appearance</h2>
             <div id="workspace-appearance"></div>
           </section>
+          <section class="panel settings-card" aria-labelledby="shortcuts-heading">
+            <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
+            <label class="shortcut-toggle"><input id="switch-view-enabled" type="checkbox"> <span>Switch to previous view</span></label>
+            <div>
+              <label for="switch-view-key">Shortcut</label>
+              <select id="switch-view-key" aria-describedby="switch-view-hint" disabled>
+                <option value="KeyJ">Alt + Shift + J</option>
+                <option value="KeyK">Alt + Shift + K</option>
+                <option value="KeyU">Alt + Shift + U</option>
+              </select>
+            </div>
+            <p id="switch-view-hint" class="muted">Swap between your last two places in IDMS. The shortcut pauses while you type or a dialog is open.</p>
+          </section>
         </div>
         <dialog id="revoke-sessions-dialog" class="panel" aria-labelledby="revoke-sessions-title" aria-describedby="revoke-sessions-text">
           <form id="revoke-sessions-form">

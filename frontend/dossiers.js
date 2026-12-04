@@ -16,6 +16,8 @@ import { closePreview, pdfLink, previewLink, updatePreviewSelection } from "./pd
 import { state } from "./state.js";
 import { confirmAction, el, icon, loadPanel, node, onSubmit, report, reveal, setButtonBusy } from "./ui.js";
 
+import { rememberWorkspacePlace } from "./workspace.js";
+
 export async function refreshDossiers() {
   // GET /api/dossiers → backend/dossiers.py: list_dossiers(). Refresh the visible dossiers.
   state.dossiers = await loadPanel("dossier-list-panel", () => api("/api/dossiers"));
@@ -69,6 +71,7 @@ function openMatterDetail() {
 }
 
 function returnToMatterList() {
+  if (compactDossiers.matches) rememberWorkspacePlace("dossiers-view");
   closePreview();
   el("dossiers-view").classList.remove("show-matter-detail");
   if (compactDossiers.matches) el("dossier-list").querySelector('[aria-pressed="true"]')?.focus();
@@ -97,9 +100,13 @@ function renderMatterIndex(focusSelection = false) {
     button.setAttribute("aria-pressed", String(dossier.id === state.selectedDossier));
     button.addEventListener("click", async () => {
       if (state.selectedDossier === dossier.id) {
+        if (compactDossiers.matches && !el("dossiers-view").classList.contains("show-matter-detail")) {
+          rememberWorkspacePlace("dossiers-view");
+        }
         openMatterDetail();
         return;
       }
+      rememberWorkspacePlace("dossiers-view");
       closePreview();
       if (!el("dossier-assistant").hidden) closeAssistant();
       state.selectedDossier = dossier.id;

@@ -4,7 +4,7 @@ import { api, send } from "./api.js";
 import { locale, t } from "./i18n.js";
 import { pdfLink, previewLink } from "./pdf-preview.js";
 import { state } from "./state.js";
-import { openDossierFromChat } from "./workspace.js";
+import { openDossierFromChat, rememberWorkspacePlace } from "./workspace.js";
 import { el, icon, node, report, reveal, setButtonBusy } from "./ui.js";
 
 let assistantTrigger;
@@ -163,7 +163,7 @@ export function renderChatHistory() {
       title.title = chat.title;
       button.append(title);
       if (chat.dossier_reference) button.append(node("bdi", chat.dossier_reference, "history-reference"));
-      button.addEventListener("click", () => loadChat(chat.id));
+      button.addEventListener("click", () => loadChat(chat.id, true, true));
       section.append(button);
     }
     sections.push(section);
@@ -177,6 +177,28 @@ export function renderChatHistory() {
 export async function refreshChats() {
   chats = await api("/api/assistant/chats");
   renderChatHistory();
+}
+
+export function assistantPlace() {
+  return {
+    chatId, busy, scope: el("scope").value, draft: el("question").value,
+    mode: el("query").elements["query-mode"].value,
+  };
+}
+
+export async function restoreAssistantPlace(place) {
+  if (place.chatId && !await loadChat(place.chatId)) return false;
+  if (!place.chatId) {
+    chatId = "";
+    selectChatInHistory();
+    clearTranscript();
+  }
+  const scope = el("scope");
+  if (Array.from(scope.options).some(option => option.value === place.scope)) scope.value = place.scope;
+  el("query").elements["query-mode"].value = place.mode;
+  el("question").value = place.draft;
+  renderSuggestions();
+  return true;
 }
 
 export async function refreshActiveChat(restoreScope = true) {
@@ -431,7 +453,7 @@ function renderResult(part, result, mode, turnId = result?.turn_id, feedback = n
   sources.forEach((source, index) => appendSource(part, source, index, fallback ? "search" : mode));
 }
 
-async function loadChat(id, restoreScope = true) {
+async function loadChat(id, restoreScope = true, remember = false) {
   const version = state.sessionVersion;
   busy = true;
   setQueryButtons();
@@ -439,6 +461,7 @@ async function loadChat(id, restoreScope = true) {
   try {
     // GET /api/assistant/chats/{id} → assistant_history.read_chat().
     const turns = await api(`/api/assistant/chats/${id}`);
+    if (remember && chatId && id !== chatId) rememberWorkspacePlace("ask-view");
     clearTranscript();
     chatId = id;
     selectChatInHistory();
@@ -451,9 +474,11 @@ async function loadChat(id, restoreScope = true) {
     el("question-suggestions").open = false;
     renderSuggestions();
     el("assistant-output").scrollTop = el("assistant-output").scrollHeight;
+    return true;
   } catch (error) {
     report(error, "query-status");
     selectChatInHistory();
+    return false;
   } finally {
     if (state.sessionVersion === version) {
       busy = false;
@@ -538,6 +563,7 @@ export function bindAssistant() {
     }
   });
   el("new-chat").addEventListener("click", () => {
+    if (chatId) rememberWorkspacePlace("ask-view");
     chatId = "";
     selectChatInHistory();
     closeHistory();

@@ -2,14 +2,44 @@
 
 import { refreshAccountSessions } from "./account.js";
 import { refreshUsers } from "./admin.js";
-import { closeAssistant, refreshActiveChat, refreshChats, showAssistantGreeting } from "./assistant.js";
+import { assistantPlace, closeAssistant, refreshActiveChat, refreshChats, restoreAssistantPlace, showAssistantGreeting } from "./assistant.js";
 import { refreshDossiers } from "./dossiers.js";
 import { refreshDepartments, refreshLibrary } from "./library.js";
 import { closePreview } from "./pdf-preview.js";
 import { state } from "./state.js";
 import { el, report, reveal } from "./ui.js";
 
-export function showView(id, fromKeyboard = false) {
+let currentView;
+let viewSession;
+let previousPlace;
+let switching = false;
+
+function currentPlace() {
+  if (!state.user || state.sessionVersion !== viewSession) return null;
+  const place = { view: currentView, session: viewSession };
+  if (currentView === "ask-view") place.assistant = assistantPlace();
+  if (currentView === "dossiers-view") {
+    place.dossier = {
+      id: state.selectedDossier,
+      tab: state.selectedMatterTab,
+      detail: el("dossiers-view").classList.contains("show-matter-detail"),
+      filter: el("matter-search").value,
+      status: el("matter-status-filter").value,
+    };
+  }
+  return place;
+}
+
+export function rememberWorkspacePlace(view) {
+  if (view && view !== currentView) return;
+  const place = currentPlace();
+  if (place) previousPlace = place;
+}
+
+export function showView(id, fromKeyboard = false, remember = true) {
+  if (remember && id !== currentView) rememberWorkspacePlace();
+  currentView = id;
+  viewSession = state.sessionVersion;
   const enteringAssistant = id === "ask-view" && el("ask-view").hidden;
   closePreview();
   if (id !== "dossiers-view" && !el("dossier-assistant").hidden) closeAssistant();
@@ -47,6 +77,7 @@ export function showView(id, fromKeyboard = false) {
 }
 
 export async function openDossierFromChat(id) {
+  if (state.selectedDossier !== id) rememberWorkspacePlace("dossiers-view");
   showView("dossiers-view");
   el("matter-search").value = "";
   el("matter-status-filter").value = "";
@@ -61,7 +92,74 @@ export async function openDossierFromChat(id) {
   el("matter-title")?.focus();
 }
 
+async function switchWorkspacePlace(event) {
+  const enabled = el("switch-view-enabled").checked;
+  if (!enabled || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey ||
+      event.code !== el("switch-view-key").value || event.defaultPrevented || event.repeat || event.isComposing) return;
+  const target = event.target;
+  if (target instanceof Element && (target.isContentEditable || target.closest("input, textarea, select, [role='textbox']"))) return;
+  if (document.querySelector("dialog[open]") || switching || assistantPlace().busy) return;
+
+  const origin = currentPlace();
+  const destination = previousPlace;
+  if (!origin || !destination || origin.session !== destination.session ||
+      (destination.view === "admin-view" && state.user.role !== "admin")) return;
+  event.preventDefault();
+
+  switching = true;
+  const workspace = el("workspace-content");
+  workspace.setAttribute("aria-busy", "true");
+  previousPlace = origin;
+  const view = destination.view;
+  const stillHere = () => state.sessionVersion === destination.session && currentView === view;
+  try {
+    closeAssistant();
+    showView(view, true, false);
+    if (view === "dossiers-view") {
+      const dossier = destination.dossier;
+      state.selectedDossier = dossier.id;
+      state.selectedMatterTab = dossier.tab;
+      el("matter-search").value = dossier.filter;
+      el("matter-status-filter").value = dossier.status;
+      await refreshDossiers();
+      if (stillHere() && dossier.detail && dossier.id === state.selectedDossier) {
+        el("dossiers-view").classList.add("show-matter-detail");
+        el("matter-title")?.focus();
+      }
+    } else if (view === "ask-view") {
+      await refreshLibrary();
+      if (stillHere()) {
+        await refreshChats();
+        if (stillHere()) await restoreAssistantPlace(destination.assistant);
+      }
+    } else if (view === "settings-view") await refreshAccountSessions();
+    else if (view === "admin-view") await refreshUsers();
+    else await refreshLibrary();
+  } catch (error) {
+    if (stillHere()) report(error, "app-status");
+  } finally {
+    workspace.removeAttribute("aria-busy");
+    switching = false;
+  }
+}
+
+function bindWorkspaceShortcut() {
+  const enabled = el("switch-view-enabled");
+  const key = el("switch-view-key");
+  enabled.checked = localStorage.getItem("idms-switch-view-enabled") === "true";
+  const storedKey = localStorage.getItem("idms-switch-view-key");
+  if (Array.from(key.options).some(option => option.value === storedKey)) key.value = storedKey;
+  key.disabled = !enabled.checked;
+  enabled.addEventListener("change", () => {
+    localStorage.setItem("idms-switch-view-enabled", String(enabled.checked));
+    key.disabled = !enabled.checked;
+  });
+  key.addEventListener("change", () => localStorage.setItem("idms-switch-view-key", key.value));
+  document.addEventListener("keydown", switchWorkspacePlace);
+}
+
 export function bindWorkspace() {
+  bindWorkspaceShortcut();
   const workspace = el("app");
   const sidebarToggle = el("toggle-sidebar");
   function setSidebarCompact(compact) {

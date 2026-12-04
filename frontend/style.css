@@ -638,6 +638,15 @@ button.settings-nav:not(.dossier-item):has(> .icon)[aria-current] {
   max-width: 820px;
 }
 .settings-card { display: grid; align-content: start; gap: 12px; }
+.shortcut-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.shortcut-toggle input { inline-size: 1rem; block-size: 1rem; margin: 0; accent-color: var(--accent); }
+#switch-view-key { direction: ltr; text-align: start; }
+
 .settings-account, .settings-security { grid-column: 1 / -1; }
 .session-list { margin: 0; }
 .session-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }

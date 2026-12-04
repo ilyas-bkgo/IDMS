@@ -1,4 +1,8 @@
 const french = {
+  "Keyboard shortcuts": "Raccourcis clavier",
+  "Switch to previous view": "Revenir à la vue précédente",
+  "Shortcut": "Raccourci",
+  "Swap between your last two places in IDMS. The shortcut pauses while you type or a dialog is open.": "Basculez entre vos deux derniers emplacements dans IDMS. Le raccourci est suspendu pendant la saisie ou lorsqu’une boîte de dialogue est ouverte.",
   "How can I help you today!": "Comment puis-je vous aider aujourd’hui ?",
   "Collapse conversation history": "Réduire l’historique des conversations",
   "Dossier count": "Nombre de dossiers",
@@ -335,6 +339,10 @@ const french = {
 };
 
 const arabic = {
+  "Keyboard shortcuts": "اختصارات لوحة المفاتيح",
+  "Switch to previous view": "العودة إلى العرض السابق",
+  "Shortcut": "الاختصار",
+  "Swap between your last two places in IDMS. The shortcut pauses while you type or a dialog is open.": "بدّل بين آخر موضعين في النظام. يتوقف الاختصار أثناء الكتابة أو عند فتح مربع حوار.",
   "How can I help you today!": "كيف يمكنني مساعدتك اليوم؟",
   "Collapse conversation history": "طي سجل المحادثات",
   "Dossier count": "عدد ملفات القضايا",
