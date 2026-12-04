@@ -4,15 +4,15 @@ A local document library for a small law firm, built as a PFE project. Users can
 
 ## Interface
 
-![IDMS walkthrough showing sign-in, a fictional dossier, and an assistant answer with its source page](docs/demo/idms-demo.gif)
+![IDMS tour showing the Library, Dossiers, Library Assistant, Administration, and the theme switch in Settings](docs/demo/idms-demo.gif)
 
-[Watch the 26-second IDMS walkthrough (MP4)](docs/demo/idms-demo.mp4)
+[Watch the 52-second IDMS tour (MP4)](docs/demo/idms-demo.mp4)
 
-The recording uses a fictional contract. It shows signing in, opening a dossier, asking the assistant about the contract, and following the citation to page 2. The wait for the answer was shortened in the video.
+The tour uses fictional documents and accounts and a simulated assistant response. It shows document filtering, dossier members, side-by-side PDF previews, a citation opening its source page, and the admin activity log. In Settings, the tour switches from dark to light mode and expands the sidebar.
 
 ### Interface preferences
 
-The interface opens in French by default. Open **Paramètres** in the sidebar to choose French, English, or Arabic and switch between light and dark mode. Both preferences are saved in the current browser. You can also change them on the sign-in screen.
+The interface opens in French by default. Open **Paramètres** in the sidebar to choose French, English, or Arabic and switch between light and dark mode. Both preferences are saved in the current browser and can also be changed on the sign-in screen. Use the button next to the IDMS logo to switch between full navigation labels and an icon-only sidebar. The browser also remembers that choice.
 
 ### Ask AI workspace
 

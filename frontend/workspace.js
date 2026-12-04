@@ -41,6 +41,20 @@ export function showView(id, fromPointer = false) {
 }
 
 export function bindWorkspace() {
+  const workspace = el("app");
+  const sidebarToggle = el("toggle-sidebar");
+  function setSidebarCompact(compact) {
+    workspace.dataset.sidebar = compact ? "compact" : "expanded";
+    sidebarToggle.setAttribute("aria-expanded", String(!compact));
+  }
+  setSidebarCompact(localStorage.getItem("idms-sidebar") === "compact");
+  sidebarToggle.addEventListener("click", () => {
+    const compact = workspace.dataset.sidebar !== "compact";
+    setSidebarCompact(compact);
+    localStorage.setItem("idms-sidebar", workspace.dataset.sidebar);
+  });
+
+
   el("workspace-settings").addEventListener("click", async event => {
     showView("settings-view", event.detail > 0);
     try {

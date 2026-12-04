@@ -15,7 +15,7 @@ const wantsDark = matchMedia("(prefers-color-scheme: dark)").matches;
 
 function applyTheme(dark) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.querySelector('meta[name="theme-color"]').content = dark ? "#10100f" : "#f6f5f2";
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#181c1f" : "#f6f5f2";
   theme.setAttribute("aria-checked", String(dark));
   theme.title = dark ? t("Switch to light mode") : t("Switch to dark mode");
 }

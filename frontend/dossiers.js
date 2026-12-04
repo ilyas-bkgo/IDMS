@@ -69,6 +69,7 @@ function openMatterDetail() {
 }
 
 function returnToMatterList() {
+  closePreview();
   el("dossiers-view").classList.remove("show-matter-detail");
   if (compactDossiers.matches) el("dossier-list").querySelector('[aria-pressed="true"]')?.focus();
   else el("matter-search").focus();

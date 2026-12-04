@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5f2">
   <title>IDMS · Document Library</title>
-  <link rel="preload" href="/static/fonts/cantarell.otf" as="font" type="font/otf" crossorigin>
-  <link rel="stylesheet" href="/static/style.css?v=44">
-  <script type="module" src="/static/app.js?v=41"></script>
+  <link rel="preload" href="/static/fonts/adwaita-sans.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/static/style.css?v=48">
+  <script type="module" src="/static/app.js?v=42"></script>
 </head>
 <body>
   <header class="topbar">
@@ -60,19 +60,22 @@
     <div id="app" hidden>
       <a class="skip-link" href="#workspace-content">Skip to workspace</a>
       <aside class="sidebar">
-        <div class="brand sidebar-brand">
-          <span class="brand-mark" data-icon="scales" aria-hidden="true"></span>
-          <span><strong translate="no">IDMS</strong><small>Legal workspace</small></span>
+        <div class="sidebar-heading">
+          <div class="brand sidebar-brand">
+            <span class="brand-mark" data-icon="scales" aria-hidden="true"></span>
+            <span class="sidebar-brand-text"><strong translate="no">IDMS</strong><small>Legal workspace</small></span>
+          </div>
+          <button id="toggle-sidebar" class="secondary icon-button" type="button" data-icon="sidebar" aria-controls="navigation" aria-expanded="true" aria-label="Toggle sidebar labels" title="Toggle sidebar labels"></button>
         </div>
         <p class="sidebar-label">Workspace</p>
         <nav id="navigation" aria-label="Workspace">
-          <button data-view="library-view" data-icon="library" aria-current="page">Library</button>
-          <button data-view="dossiers-view" data-icon="folder">Dossiers</button>
-          <button data-view="ask-view" data-icon="spark">Library assistant</button>
-          <button data-view="admin-view" data-icon="shield" id="admin-navigation" hidden>Administration</button>
+          <button data-view="library-view" data-icon="library" aria-current="page" title="Library"><span class="sidebar-link-label">Library</span></button>
+          <button data-view="dossiers-view" data-icon="folder" title="Dossiers"><span class="sidebar-link-label">Dossiers</span></button>
+          <button data-view="ask-view" data-icon="spark" title="Library assistant"><span class="sidebar-link-label">Library assistant</span></button>
+          <button data-view="admin-view" data-icon="shield" id="admin-navigation" hidden title="Administration"><span class="sidebar-link-label">Administration</span></button>
         </nav>
         <div class="sidebar-footer">
-          <button id="workspace-settings" class="settings-nav" type="button" data-icon="settings">Settings</button>
+          <button id="workspace-settings" class="settings-nav" type="button" data-icon="settings" title="Settings"><span class="sidebar-link-label">Settings</span></button>
           <div id="account" class="account" hidden>
             <span id="account-avatar" class="avatar" aria-hidden="true"></span>
             <span id="account-name"></span>
@@ -416,13 +419,15 @@
         </div>
         <blockquote id="preview-excerpt" dir="auto" hidden></blockquote>
         <p id="preview-status" class="status" role="status"></p>
-        <img id="preview-image" alt="" hidden>
-        <div class="preview-controls">
-          <button id="preview-previous" class="secondary icon-button" type="button" data-icon="chevron" aria-label="Previous page" title="Previous page"></button>
-          <span id="preview-page" aria-live="polite"></span>
-          <button id="preview-next" class="secondary icon-button" type="button" data-icon="chevron" aria-label="Next page" title="Next page"></button>
+        <div class="preview-toolbar">
+          <div class="preview-controls">
+            <button id="preview-previous" class="secondary icon-button" type="button" data-icon="chevron" aria-label="Previous page" title="Previous page"></button>
+            <span id="preview-page" aria-live="polite"></span>
+            <button id="preview-next" class="secondary icon-button" type="button" data-icon="chevron" aria-label="Next page" title="Next page"></button>
+          </div>
+          <a id="preview-original" target="_blank" rel="noopener">Open original PDF</a>
         </div>
-        <a id="preview-original" target="_blank" rel="noopener">Open original PDF</a>
+        <img id="preview-image" alt="" hidden>
       </aside>
       <dialog class="panel" id="preview-dialog" aria-labelledby="pdf-preview-title"></dialog>
     </div>
