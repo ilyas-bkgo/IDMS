@@ -195,6 +195,7 @@ def open_pdf(document_id: UUID, user: SignedInUser, download: bool = False):
     return FileResponse(
         path, media_type="application/pdf", filename=name,
         content_disposition_type="attachment" if download else "inline",
+        headers={"Cache-Control": "private, no-store"},
     )
 
 

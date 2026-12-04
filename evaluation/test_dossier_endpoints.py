@@ -143,6 +143,23 @@ def test_case_workspace_metadata_scope_and_document_actions(library, monkeypatch
     assert [source["document_id"] for source in answer.json()["sources"]] == [doc_id]
 
 
+def test_original_pdf_is_not_cached_inline_downloaded_or_partial(library):
+    docs, _, sign_in, _ = library
+    alice = sign_in("alice")
+    original = f"/api/documents/{docs['sales']}/pdf"
+
+    for url, disposition in ((original, "inline"), (f"{original}?download=true", "attachment")):
+        result = alice.get(url)
+        assert result.status_code == 200
+        assert result.headers["content-disposition"].startswith(disposition)
+        assert result.headers["cache-control"] == "private, no-store"
+
+    partial = alice.get(original, headers={"Range": "bytes=0-4"})
+    assert partial.status_code == 206
+    assert partial.content == b"%PDF-"
+    assert partial.headers["cache-control"] == "private, no-store"
+
+
 def test_inline_pdf_preview_checks_document_visibility_and_page(library):
     docs, _, sign_in, _ = library
     alice = sign_in("alice")
