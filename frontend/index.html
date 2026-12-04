@@ -32,23 +32,28 @@
     <p id="startup" class="startup" role="status"><span class="spinner" aria-hidden="true"></span> Checking your session…</p>
     <section id="sign-in" class="panel sign-in" hidden>
       <div class="sign-in-form">
-      <h1>Welcome back</h1>
-      <p class="muted">Sign in to your firm’s document workspace.</p>
-      <form id="login">
-        <label for="email">Work email</label>
-        <input id="email" name="email" type="email" autocomplete="username" required>
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
-        <button>Sign in</button>
-        <p id="login-status" class="status" role="status"></p>
-      </form>
-      <p class="muted">Contact your administrator for an account.</p>
+        <span class="sign-in-emblem" data-icon="scales" aria-hidden="true"></span>
+        <h1 id="sign-in-greeting" class="typing-heading">
+          <span class="visually-hidden">Welcome back</span>
+          <span id="sign-in-greeting-text" aria-hidden="true">Welcome back</span>
+        </h1>
+        <p class="muted">Sign in to your firm’s document workspace.</p>
+        <form id="login">
+          <label for="email">Work email</label>
+          <input id="email" name="email" type="email" autocomplete="username" required>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button>Sign in</button>
+          <p id="login-status" class="status" role="status"></p>
+        </form>
+        <p class="sign-in-help muted">Contact your administrator for an account.</p>
       </div>
       <aside class="sign-in-art" aria-label="About the workspace">
-        <div class="case-mark" aria-hidden="true"></div>
-        <div><p class="eyebrow">Private legal workspace</p>
-        <p class="sign-in-statement">Your firm’s case files</p>
-        <p>Organize dossiers, find evidence, and open citations to the original page. Your documents stay on this machine.</p></div>
+        <div class="case-mark" aria-hidden="true"><span data-icon="folder"></span></div>
+        <div class="sign-in-art-copy">
+          <p class="sign-in-statement">Your firm’s case files</p>
+          <p>Organize dossiers, find evidence, and open citations to the original page. Your documents stay on this machine.</p>
+        </div>
       </aside>
     </section>
 
@@ -218,7 +223,7 @@
             <div class="assistant-main">
               <button id="toggle-chat-history" class="secondary" type="button" data-icon="sidebar" aria-expanded="false" aria-controls="assistant-history">Conversation history</button>
               <div class="page-heading assistant-welcome">
-                <h1 id="assistant-greeting">
+                <h1 id="assistant-greeting" class="typing-heading">
                   <span class="visually-hidden">How can I help you today!</span>
                   <span id="assistant-greeting-text" aria-hidden="true">How can I help you today!</span>
                 </h1>

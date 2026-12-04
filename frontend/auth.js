@@ -8,10 +8,14 @@ import { refreshDepartments, refreshLibrary } from "./library.js";
 import { closePreview } from "./pdf-preview.js";
 import { state } from "./state.js";
 import { bindSessionClock, startSessionClock, stopSessionClock } from "./session-clock.js";
-import { el, node, report, roles, setButtonBusy } from "./ui.js";
+import { el, node, report, roles, setButtonBusy, typeHeading } from "./ui.js";
 import { showView } from "./workspace.js";
 
 let expiredDraft;
+
+export function showSignInGreeting(animate = true) {
+  typeHeading(el("sign-in-greeting"), "Welcome back", animate);
+}
 
 export function expireSession() {
   const place = assistantPlace();
@@ -79,6 +83,7 @@ export function clearSession(message = "", preserveDraft = false) {
   for (const status of document.querySelectorAll(".status")) status.textContent = "";
   el("login-appearance").append(el("language-setting"), el("theme"));
   el("sign-in").hidden = false;
+  showSignInGreeting();
   el("login-status").textContent = message;
   el("email").focus();
 }

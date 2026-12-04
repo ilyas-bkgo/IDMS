@@ -1,6 +1,6 @@
 // Shared DOM, icon, form, and feedback helpers.
 
-import { t } from "./i18n.js";
+import { locale, t } from "./i18n.js";
 
 const iconPaths = {
   check: "m5 12 4 4L19 6",
@@ -69,6 +69,32 @@ export function node(tag, text, className) {
 export function options(select, choices, initial) {
   select.replaceChildren(...Object.entries(choices).map(([value, label]) => new Option(t(label), value)));
   if (initial !== undefined) select.value = initial;
+}
+
+const typingFrames = new WeakMap();
+
+export function typeHeading(heading, message, animate = true) {
+  cancelAnimationFrame(typingFrames.get(heading));
+  const full = t(message);
+  const text = heading.querySelector('[aria-hidden="true"]');
+  heading.dataset.greeting = full;
+  text.textContent = full;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  if (!animate || motion.matches) return;
+
+  const letters = typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter(locale).segment(full), part => part.segment)
+    : Array.from(full);
+  const start = performance.now();
+  text.textContent = "";
+  function type(now) {
+    if (heading.closest("[hidden]")) return;
+    const count = motion.matches ? letters.length
+      : Math.max(0, Math.floor((now - start - 90) / 24) + 1);
+    text.textContent = letters.slice(0, count).join("");
+    if (count < letters.length) typingFrames.set(heading, requestAnimationFrame(type));
+  }
+  typingFrames.set(heading, requestAnimationFrame(type));
 }
 
 export function reveal(...elements) {

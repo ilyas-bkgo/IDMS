@@ -143,14 +143,72 @@ h3 { font-size: 1.02rem; }
 .page-heading { margin: 0 0 22px; }
 .page-heading p { margin: 5px 0 0; }
 .panel { background: var(--surface); padding: var(--panel-gutter); border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow); min-width: 0; }
-.sign-in { display: grid; grid-template-columns: 1fr 1fr; max-width: 980px; margin: clamp(20px, 7vh, 84px) auto; padding: 0; overflow: hidden; border-radius: 20px; }
-.sign-in-form { padding: clamp(26px, 5vw, 68px); align-self: center; }
-.sign-in-form h1 { font-size: clamp(2rem, 4vw, 2.8rem); }
-.sign-in-form input { padding-block: 12px; }
-.sign-in-form button { margin-top: 20px; padding-block: 11px; }
-.sign-in-art { background: radial-gradient(ellipse at 92% 0%, var(--art-glow), transparent 65%), var(--art-base); color: #f7f7f3; padding: clamp(28px, 5vw, 55px); display: flex; flex-direction: column; justify-content: space-between; gap: 60px; min-height: 510px; }
-.case-mark { width: 90px; height: 112px; border: 1px solid var(--art-line); border-radius: 10px; box-shadow: 10px 10px 0 -1px var(--art-base), 10px 10px 0 var(--art-line), 20px 20px 0 -1px var(--art-base), 20px 20px 0 var(--art-line); background: repeating-linear-gradient(to bottom, transparent 0 12px, var(--art-line) 12px 13px, transparent 13px 21px) center / 44px 66px no-repeat; }
-.sign-in-statement { font: clamp(2rem, 4vw, 3.5rem)/1.02 Georgia, serif; letter-spacing: -.045em; margin: 10px 0 18px; }
+.sign-in {
+  --login-accent: #c7b37e;
+  --login-art: #193c37;
+  --login-art-glow: #325851;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .88fr);
+  max-width: 960px;
+  margin: clamp(18px, 8vh, 80px) auto;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 18px;
+}
+[data-theme="dark"] .sign-in {
+  --login-accent: #d2bb84;
+  --login-art: #192c2a;
+  --login-art-glow: #293e3a;
+  background: var(--header);
+}
+.sign-in-form { padding: clamp(26px, 4.7vw, 64px); align-self: center; min-width: 0; }
+.sign-in-emblem {
+  display: grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 10px;
+  background: var(--accent-wash);
+  color: var(--accent);
+  margin-block-end: 18px;
+}
+[data-theme="dark"] .sign-in-emblem { color: var(--login-accent); }
+.sign-in-emblem .icon { width: 22px; height: 22px; }
+.sign-in-form h1 { font-size: clamp(2.1rem, 5vw, 3.05rem); font-weight: 750; line-height: 1.12; }
+.sign-in-form > p { margin-block: 8px 26px; font-size: 1rem; }
+.sign-in-form .sign-in-help { margin-block: 18px 0; font-size: .89rem; }
+.sign-in-form input { min-block-size: 44px; padding-block: 9px; font-size: 1.15rem; }
+.sign-in-form button { margin-top: 17px; min-block-size: 44px; font-size: 1.05rem; }
+.sign-in-art {
+  background: radial-gradient(ellipse at 85% 10%, var(--login-art-glow), transparent 66%), var(--login-art);
+  color: #f4f4ec;
+  border-inline-start: 1px solid var(--line);
+  padding: clamp(28px, 4.8vw, 58px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(25px, 5vh, 52px);
+  min-height: 510px;
+}
+.case-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 86px;
+  block-size: 72px;
+  border: 1px solid var(--login-accent);
+  border-radius: 10px;
+  color: var(--login-accent);
+  box-shadow: 6px 6px 0 -1px var(--login-art), 6px 6px 0 #c7b37e80,
+              12px 12px 0 -1px var(--login-art), 12px 12px 0 #c7b37e45;
+}
+[dir="rtl"] .case-mark {
+  box-shadow: -6px 6px 0 -1px var(--login-art), -6px 6px 0 #c7b37e80,
+              -12px 12px 0 -1px var(--login-art), -12px 12px 0 #c7b37e45;
+}
+.case-mark .icon { width: 34px; height: 34px; stroke-width: 1.15; }
+.sign-in-statement { font: clamp(2.2rem, 4.4vw, 3.55rem)/1.05 Georgia, serif; letter-spacing: -.045em; margin: 0 0 15px; }
+[lang="ar"] .sign-in-statement { font-family: "Noto Sans Arabic", sans-serif; letter-spacing: normal; }
+.sign-in-art-copy > p + p { margin: 0; color: #d5e1db; line-height: 1.65; }
 .eyebrow { font-size: .78rem; letter-spacing: .13em; text-transform: uppercase; }
 .header-actions { display: flex; align-items: center; gap: 16px; }
 /* Dossiers use a selector rail and separate sections for files and people. */
@@ -764,11 +822,12 @@ button.dossier-item[aria-pressed="true"] {
   line-height: 1.18;
   text-align: start;
 }
-#assistant-greeting::before {
+.typing-heading { display: grid; }
+.typing-heading::before {
   content: attr(data-greeting);
   visibility: hidden;
 }
-#assistant-greeting::before, #assistant-greeting-text { grid-area: 1 / 1; }
+.typing-heading::before, .typing-heading > [aria-hidden="true"] { grid-area: 1 / 1; }
 #assistant-page #assistant-content:has(.assistant-turn) #assistant-greeting {
   font-size: clamp(1.35rem, 2vw, 1.75rem);
 }

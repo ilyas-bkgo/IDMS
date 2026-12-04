@@ -5,10 +5,9 @@ import { locale, t } from "./i18n.js";
 import { pdfLink, previewLink } from "./pdf-preview.js";
 import { state } from "./state.js";
 import { openDossierFromChat, rememberWorkspacePlace } from "./workspace.js";
-import { el, icon, node, report, reveal, setButtonBusy } from "./ui.js";
+import { el, icon, node, report, reveal, setButtonBusy, typeHeading } from "./ui.js";
 
 let assistantTrigger;
-let greetingFrame;
 let chatId = "";
 let busy = false;
 let chats = [];
@@ -28,28 +27,7 @@ const extraQuestions = [
 ];
 
 export function showAssistantGreeting(animate = true) {
-  cancelAnimationFrame(greetingFrame);
-  const full = t("How can I help you today!");
-  const greeting = el("assistant-greeting");
-  const text = el("assistant-greeting-text");
-  greeting.dataset.greeting = full;
-  text.textContent = full;
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  if (!animate || motion.matches) return;
-
-  const letters = typeof Intl.Segmenter === "function"
-    ? Array.from(new Intl.Segmenter(locale).segment(full), part => part.segment)
-    : Array.from(full);
-  const start = performance.now();
-  text.textContent = "";
-  function type(now) {
-    if (el("ask-view").hidden) return;
-    const count = motion.matches ? letters.length
-      : Math.max(0, Math.floor((now - start - 90) / 24) + 1);
-    text.textContent = letters.slice(0, count).join("");
-    if (count < letters.length) greetingFrame = requestAnimationFrame(type);
-  }
-  greetingFrame = requestAnimationFrame(type);
+  typeHeading(el("assistant-greeting"), "How can I help you today!", animate);
 }
 
 function renderSuggestions() {

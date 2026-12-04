@@ -3,7 +3,7 @@
 import { labelPasswordToggle, passwordToggles, renderAccountSessions } from "./account.js";
 import { renderActivity, renderActivityOptions } from "./admin.js";
 import { renderChatHistory, showAssistantGreeting } from "./assistant.js";
-import { renderAccount } from "./auth.js";
+import { renderAccount, showSignInGreeting } from "./auth.js";
 import { renderDossiers } from "./dossiers.js";
 import { applyLanguage, locale, t } from "./i18n.js";
 import { renderLibrary } from "./library.js";
@@ -33,6 +33,7 @@ export function initAppearance() {
   el("language").addEventListener("change", event => {
     applyLanguage(event.currentTarget.value);
     showAssistantGreeting(false);
+    showSignInGreeting(false);
     localStorage.setItem("idms-language", locale);
     applyTheme(theme.getAttribute("aria-checked") === "true");
     for (const button of passwordToggles) labelPasswordToggle(button);
